@@ -3,13 +3,16 @@ import { ScrollView } from 'react-native';
 
 import { Colors } from '@/constants/theme';
 import { ScoutingReportView } from '@/features/stats/ScoutingReportView';
+import { Empty } from '@/features/stats/ui';
+import { useAccess } from '@/sync/access';
 
 export default function ScoutingReportScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
+  const access = useAccess();
   return (
     <ScrollView style={{ flex: 1, backgroundColor: Colors.light.background }}>
       <Stack.Screen options={{ title: 'Scouting report' }} />
-      <ScoutingReportView opponentId={id} />
+      {access.scouting ? <ScoutingReportView opponentId={id} /> : <Empty text={`Scouting reports are hidden. ${access.hiddenNote}`} />}
     </ScrollView>
   );
 }

@@ -7,7 +7,9 @@ import { Switch, Text } from 'react-native';
 
 import { updateSettings, useSettings, useTable } from '@/data/store';
 import { Badge, Button, Card, ListRow, Screen, SectionHeader, Title, palette } from '@/features/common/ui';
+import { SyncStatusText } from '@/features/account/SyncStatusRow';
 import { isPlaceholder } from '@/features/roster/logic';
+import { canEditRole, ROLE_LABELS, useAccount } from '@/sync/account';
 import { DEFAULT_INNINGS } from './actions';
 import { useActiveSeason, useOpponents, useOurTeam, useSeasons } from './hooks';
 
@@ -20,12 +22,44 @@ export function SettingsScreen() {
   const players = useTable('players');
   const games = useTable('games');
   const pitches = useTable('pitches');
+  const account = useAccount();
+  const editor = canEditRole(account.team?.role);
 
   const ourPlayers = players.filter((p) => p.teamId === us?.id && !isPlaceholder(p)).length;
 
   return (
     <Screen>
       <Title>Settings</Title>
+
+      <SectionHeader title="Account & sync" />
+      <Card>
+        {!account.available ? (
+          <ListRow last title="This device only" subtitle="No cloud database connected. Everything is saved on this device." />
+        ) : !account.profile ? (
+          <ListRow last title="Sign in" subtitle="Sync charts across devices and add your staff" onPress={() => router.push('/account')} testID="open-account" />
+        ) : account.team ? (
+          <>
+            <ListRow
+              title={account.team.clubName}
+              subtitle={<SyncStatusText />}
+              right={<Badge label={ROLE_LABELS[account.team.role]} tone={editor ? 'accent' : 'neutral'} />}
+              onPress={() => router.push('/account')}
+            />
+            {editor ? (
+              <ListRow last title="Staff, players & fans" subtitle="Unlimited staff · approve requests" onPress={() => router.push('/members')} />
+            ) : (
+              <ListRow last title={account.profile.name || account.profile.contact} subtitle={account.profile.contact} onPress={() => router.push('/account')} />
+            )}
+          </>
+        ) : (
+          <ListRow
+            last
+            title={account.profile.name || account.profile.contact}
+            subtitle={account.requests.some((r) => r.status === 'pending') ? 'Waiting for approval to join a team' : 'Start a team or join one with its link'}
+            onPress={() => router.push('/account')}
+          />
+        )}
+      </Card>
 
       <SectionHeader title="Team" />
       <Card>
@@ -75,6 +109,7 @@ export function SettingsScreen() {
             right={
               <Switch
                 value={pt.active}
+                disabled={!editor}
                 onValueChange={(v) =>
                   updateSettings({
                     pitchTypes: settings.pitchTypes.map((x) => (x.code === pt.code ? { ...x, active: v } : x)),

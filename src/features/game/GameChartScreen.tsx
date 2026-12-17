@@ -5,7 +5,7 @@
  */
 import * as Haptics from 'expo-haptics';
 import { router } from 'expo-router';
-import { useCallback, useMemo, useRef, useState, type ComponentRef } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, type ComponentRef } from 'react';
 import {
   Dimensions,
   PanResponder,
@@ -24,7 +24,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { Colors, Paper } from '@/constants/theme';
 import { battingTeamId as battingTeamFor, create, getScoreboard, update } from '@/data/repo';
-import { flush, getRecord, getTable, useRecord, useSettings } from '@/data/store';
+import { flush, getRecord, getTable, useRecord, useSettings, useTable } from '@/data/store';
 import type { FieldPoint, GameEndReason, Id, PAResult, Pitch, PitchTypeCode, Player } from '@/data/types';
 import {
   advanceHalfInning,
@@ -69,6 +69,8 @@ import { labelAt, SHEET_H, SHEET_W, squareAt } from './sheet/geometry';
 import { PaperSheet } from './sheet/PaperSheet';
 import { EMPTY_SQUARE, squareId, useSheetView } from './sheetView';
 import { ZoomedSquare } from './ZoomedSquare';
+import { useAccess } from '@/sync/access';
+import { useCharter } from '@/sync/charter';
 
 type PopupState =
   | { kind: 'pitchType'; pitchKind: 'ball' | 'strike' }
@@ -115,6 +117,14 @@ export function GameChartScreen({ gameId }: { gameId: string }) {
   const ourTeam = useRecord('teams', game?.teamId);
   const theirTeam = useRecord('teams', game?.opponentId);
 
+  // One charter per game: another device charting, or a player/fan, means read-only.
+  const charter = useCharter(game?.id);
+  const access = useAccess();
+  const readOnly = charter.mode !== 'charting';
+  const [following, setFollowing] = useState(true);
+  const allPitches = useTable('pitches');
+  const gamePitchCount = useMemo(() => allPitches.filter((p) => p.gameId === gameId).length, [allPitches, gameId]);
+
   const showToast = useCallback((s: string) => {
     setToast(s);
     setTimeout(() => setToast((t) => (t === s ? undefined : t)), 1800);
@@ -135,12 +145,14 @@ export function GameChartScreen({ gameId }: { gameId: string }) {
   const flip = useCallback(() => {
     if (!game || !viewTeamId) return;
     flipTo(viewTeamId === game.teamId ? game.opponentId : game.teamId);
+    setFollowing(false);
     tick();
   }, [game, viewTeamId, flipTo]);
 
   const goNext = useCallback(() => {
     if (!game || !focus) return;
     const n = nextSquare(game.id, focus);
+    setFollowing(false);
     setFocus(n);
     setSheetPage(Math.floor((n.column - 1) / AB_PER_PAGE));
     setPendingLine(undefined);
@@ -149,6 +161,7 @@ export function GameChartScreen({ gameId }: { gameId: string }) {
   const goPrev = useCallback(() => {
     if (!focus) return;
     const p = prevSquare(focus);
+    setFollowing(false);
     setFocus(p);
     setSheetPage(Math.floor((p.column - 1) / AB_PER_PAGE));
     setPendingLine(undefined);
@@ -158,6 +171,16 @@ export function GameChartScreen({ gameId }: { gameId: string }) {
     setMode('sheet');
     if (focus) setSheetPage(Math.floor((focus.column - 1) / AB_PER_PAGE));
   }, [focus]);
+
+  // Following live: stay on the batting team's sheet and the batter up.
+  useEffect(() => {
+    if (!readOnly || !following || !game) return;
+    const batting = battingTeamFor(game, sb.half);
+    setViewTeamId(batting);
+    const f = upNextSquare(game.id, batting);
+    setFocus(f);
+    setSheetPage(Math.floor((f.column - 1) / AB_PER_PAGE));
+  }, [readOnly, following, game, sb.half, sb.inning, gamePitchCount]);
 
   // ---------------------------------------------------------------- sheet hit-testing
   const sheetPoint = (pageX: number, pageY: number) => {
@@ -173,13 +196,14 @@ export function GameChartScreen({ gameId }: { gameId: string }) {
     if (sq) {
       const key = { battingTeamId: viewTeamId, spot: sq.spot, column: sheetPage * AB_PER_PAGE + sq.columnOnPage };
       setFocus(key);
+      setFollowing(false);
       setMode('zoom');
       setPendingLine(undefined);
       tick();
       return;
     }
     const spot = labelAt(p.x, p.y);
-    if (spot) setPopup({ kind: 'batter', spot });
+    if (spot && !readOnly) setPopup({ kind: 'batter', spot });
   };
 
   // ---------------------------------------------------------------- gestures
@@ -245,6 +269,17 @@ export function GameChartScreen({ gameId }: { gameId: string }) {
       onPanResponderTerminationRequest: () => true,
     });
   }, []);
+
+  if (charter.mode === 'viewing' && !access.live) {
+    return (
+      <SafeAreaView style={styles.center}>
+        <Text style={{ marginBottom: 12, textAlign: 'center', paddingHorizontal: 24 }}>Live charts are hidden. {access.hiddenNote}</Text>
+        <Pressable onPress={() => router.back()}>
+          <Text style={styles.link}>Back</Text>
+        </Pressable>
+      </SafeAreaView>
+    );
+  }
 
   if (!game || !view || !focus || !viewTeamId) {
     return (
@@ -346,8 +381,9 @@ export function GameChartScreen({ gameId }: { gameId: string }) {
             compact={narrow}
             pitcher={view.pitcher}
             pitches={view.pitcherTotal.pitches}
-            onPress={() => setPopup({ kind: 'pitcher' })}
+            onPress={() => !readOnly && setPopup({ kind: 'pitcher' })}
           />
+          <View pointerEvents={readOnly ? 'none' : 'auto'}>
           <ScoreboardCorner
             compact={narrow}
             sb={sb}
@@ -358,6 +394,7 @@ export function GameChartScreen({ gameId }: { gameId: string }) {
             onBase={(b) => toggleBase(game.id, b)}
             onInning={onInning}
           />
+          </View>
         </View>
         {/* Game menu: plain dots tucked in the top-right corner. */}
         <Pressable
@@ -376,6 +413,24 @@ export function GameChartScreen({ gameId }: { gameId: string }) {
             FINAL{game.endReason && game.endReason !== 'complete' ? ` · ${END_REASON_LABELS[game.endReason]}` : ''}
             {game.endedInning ? ` · ended ${game.endedHalf === 'bottom' ? 'bottom' : 'top'} ${game.endedInning}` : ''} · edits still save
           </Text>
+        </View>
+      ) : null}
+
+      {readOnly ? (
+        <View style={styles.followBanner}>
+          <Text style={styles.followText} numberOfLines={2}>
+            {charter.mode === 'following' ? `${charter.holderName} is charting this game · you’re following live` : 'View only · updates live'}
+          </Text>
+          {!following ? (
+            <Pressable onPress={() => setFollowing(true)} style={styles.followBtn}>
+              <Text style={styles.followBtnText}>Jump to live</Text>
+            </Pressable>
+          ) : null}
+          {charter.mode === 'following' ? (
+            <Pressable onPress={() => void charter.takeOver()} style={styles.followBtn} testID="take-over">
+              <Text style={styles.followBtnText}>Take over charting</Text>
+            </Pressable>
+          ) : null}
         </View>
       ) : null}
 
@@ -402,10 +457,11 @@ export function GameChartScreen({ gameId }: { gameId: string }) {
               currentPitcherId={view.pitcher?.id}
               onSpray={() => setPopup({ kind: 'spray' })}
               pendingLine={drawingLine ?? pendingLine}
-              onBallBox={() => setPopup({ kind: 'pitchType', pitchKind: 'ball' })}
-              onStrikeBox={() => setPopup({ kind: 'pitchType', pitchKind: 'strike' })}
-              onPitchPress={(p) => setPopup({ kind: 'editPitch', pitch: p })}
-              onBatterPress={() => setPopup({ kind: 'batter', spot: focus.spot })}
+              readOnly={readOnly}
+              onBallBox={() => !readOnly && setPopup({ kind: 'pitchType', pitchKind: 'ball' })}
+              onStrikeBox={() => !readOnly && setPopup({ kind: 'pitchType', pitchKind: 'strike' })}
+              onPitchPress={(p) => !readOnly && setPopup({ kind: 'editPitch', pitch: p })}
+              onBatterPress={() => !readOnly && setPopup({ kind: 'batter', spot: focus.spot })}
               onLineDrawing={setDrawingLine}
               onLineDrawn={(p) => {
                 setDrawingLine(undefined);
@@ -414,6 +470,7 @@ export function GameChartScreen({ gameId }: { gameId: string }) {
               }}
               onResultPress={() => {
                 const pa = sq.pa;
+                if (readOnly) return;
                 if (!pa) return;
                 if (sq.awaitingInPlay && pa.hitLocation) setPopup({ kind: 'outcome' });
                 else if (pa.result && pa.battedBallType) setPopup({ kind: 'outcome' });
@@ -430,7 +487,7 @@ export function GameChartScreen({ gameId }: { gameId: string }) {
         ) : null}
         {mode === 'sheet' ? (
           <View style={styles.hint} pointerEvents="none">
-            <Text style={styles.hintText}>Tap a square to chart it · swipe across to flip sheets</Text>
+            <Text style={styles.hintText}>{readOnly ? 'Tap a square to zoom in' : 'Tap a square to chart it'} · swipe across to flip sheets</Text>
           </View>
         ) : null}
         {toast ? (
@@ -581,8 +638,8 @@ export function GameChartScreen({ gameId }: { gameId: string }) {
           subtitle={`${sb.half === 'top' ? 'Top' : 'Bottom'} ${sb.inning} · ${game.inningsScheduled}-inning game · everything is saved as you chart`}
           onClose={() => setPopup(undefined)}>
           <View style={{ gap: 8 }}>
-            <ChoiceButton testID="menu-save-exit" label="Save and exit" onPress={saveAndExit} />
-            {game.status !== 'final' ? (
+            <ChoiceButton testID="menu-save-exit" label={readOnly ? 'Exit' : 'Save and exit'} onPress={saveAndExit} />
+            {readOnly ? null : game.status !== 'final' ? (
               <ChoiceButton testID="menu-end-game" label="End game…" sub="Final, mercy rule, rain, darkness…" tone="danger" onPress={() => setPopup({ kind: 'endGame' })} />
             ) : (
               <ChoiceButton
@@ -714,6 +771,17 @@ function EditPlayerSection({ player, mode, onSaved }: { player: Player; mode: 'b
 }
 
 const styles = StyleSheet.create({
+  followBanner: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    paddingHorizontal: 12,
+    paddingVertical: 6,
+    backgroundColor: '#E5EEF9',
+  },
+  followText: { flex: 1, color: '#1f5fbf', fontWeight: '600', fontSize: 13 },
+  followBtn: { paddingHorizontal: 10, paddingVertical: 5, borderRadius: 8, borderWidth: 1, borderColor: '#1f5fbf' },
+  followBtnText: { color: '#1f5fbf', fontWeight: '700', fontSize: 12 },
   root: { flex: 1, backgroundColor: '#f2f2ef' },
   center: { flex: 1, alignItems: 'center', justifyContent: 'center', gap: 12 },
   link: { color: Colors.light.accent, fontWeight: '700' },

@@ -18,6 +18,7 @@ import { HITTER_VIEWS, HitterReports, type HitterView } from './HitterReports';
 import { PITCHER_VIEWS, PitcherReports, type PitcherView } from './PitcherReports';
 import { ChipRow, Empty, SectionTitle, Segmented, StatTable } from './ui';
 import { useDerivedStats } from './useStats';
+import { useAccess } from '@/sync/access';
 
 type Side = 'batting' | 'pitching' | 'games';
 
@@ -32,8 +33,16 @@ export function TeamStatsView({ teamId, header }: { teamId: string; header?: Rea
 
   const bat = useMemo(() => teamBattingRows(d, teamId, filters), [d, teamId, filters]);
   const pit = useMemo(() => teamPitchingRows(d, teamId, filters), [d, teamId, filters]);
-  const batters = useMemo(() => teamBattingByPlayer(d, teamId, filters), [d, teamId, filters]);
-  const pitchers = useMemo(() => teamPitchingByPlayer(d, teamId, filters), [d, teamId, filters]);
+  const access = useAccess();
+  // Team totals always show; individual rows only where this account may see them.
+  const batters = useMemo(
+    () => teamBattingByPlayer(d, teamId, filters).filter((r) => access.canSeePlayer(r.player?.id)),
+    [d, teamId, filters, access],
+  );
+  const pitchers = useMemo(
+    () => teamPitchingByPlayer(d, teamId, filters).filter((r) => access.canSeePlayer(r.player?.id)),
+    [d, teamId, filters, access],
+  );
   const teamBat = useMemo(() => battingLine(bat.pas), [bat]);
   const teamPit = useMemo(() => pitchingLine(pit.pas, pit.pitches), [pit]);
 
@@ -45,6 +54,15 @@ export function TeamStatsView({ teamId, header }: { teamId: string; header?: Rea
   }, [d, teamId, filters.seasonIds]);
 
   const openPlayer = (id: string) => router.push(`/player/${id}`);
+
+  if (team && !team.isOurs && !access.scouting) {
+    return (
+      <View>
+        {header}
+        <Empty text={`Opponent stats are hidden. ${access.hiddenNote}`} />
+      </View>
+    );
+  }
 
   return (
     <View>
@@ -68,7 +86,7 @@ export function TeamStatsView({ teamId, header }: { teamId: string; header?: Rea
             onChange={setBatView}
           />
           {batView === 'players' ? (
-            batters.length ? (
+            batters.length || bat.pas.length ? (
               <>
                 <SectionTitle sub="Tap a player for their counts, pitch types and spray chart">Hitters</SectionTitle>
                 <StatTable
@@ -98,7 +116,7 @@ export function TeamStatsView({ teamId, header }: { teamId: string; header?: Rea
             onChange={setPitView}
           />
           {pitView === 'players' ? (
-            pitchers.length ? (
+            pitchers.length || pit.pitches.length ? (
               <>
                 <SectionTitle sub="Tap a pitcher for pitch mix by count and situation">Pitchers</SectionTitle>
                 <StatTable

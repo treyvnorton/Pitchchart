@@ -40,6 +40,8 @@ export interface ZoomedSquareProps {
   onOther: () => void;
   onUndo: () => void;
   onNext: () => void;
+  /** Following another device's chart, or a player/fan: look, don't touch. */
+  readOnly?: boolean;
 }
 
 const FIELD_VIEW = { w: 260, h: 215, homeX: 130, homeY: 200, r: 175 };
@@ -82,7 +84,7 @@ export function ZoomedSquare(props: ZoomedSquareProps) {
     <View
       style={[styles.fieldWrap, !landscape && styles.fieldWrapPortrait]}
       onLayout={(e) => (fieldBox.current = { w: e.nativeEvent.layout.width, h: e.nativeEvent.layout.height })}
-      onStartShouldSetResponder={() => needLine}
+      onStartShouldSetResponder={() => needLine && !props.readOnly}
       onMoveShouldSetResponder={() => needLine}
       onResponderTerminationRequest={() => false}
       onResponderGrant={(e) => {
@@ -255,12 +257,16 @@ export function ZoomedSquare(props: ZoomedSquareProps) {
 
   const actions = (
     <View style={styles.actions}>
-      <Pressable style={styles.actionBtn} onPress={props.onOther} disabled={closed} testID="other-button">
-        <Text style={[styles.actionText, closed && { color: '#aaa' }]}>Other…</Text>
-      </Pressable>
-      <Pressable style={styles.actionBtn} onPress={props.onUndo} disabled={!pa} testID="undo-button">
-        <Text style={[styles.actionText, !pa && { color: '#aaa' }]}>↶ Undo</Text>
-      </Pressable>
+      {props.readOnly ? null : (
+        <>
+          <Pressable style={styles.actionBtn} onPress={props.onOther} disabled={closed} testID="other-button">
+            <Text style={[styles.actionText, closed && { color: '#aaa' }]}>Other…</Text>
+          </Pressable>
+          <Pressable style={styles.actionBtn} onPress={props.onUndo} disabled={!pa} testID="undo-button">
+            <Text style={[styles.actionText, !pa && { color: '#aaa' }]}>↶ Undo</Text>
+          </Pressable>
+        </>
+      )}
       {closed ? (
         <Pressable style={[styles.actionBtn, styles.nextBtn]} onPress={props.onNext} testID="next-batter">
           <Text style={[styles.actionText, { color: '#fff' }]}>Next batter ↑</Text>

@@ -6,6 +6,7 @@
 import { useMemo, useState } from 'react';
 import { View } from 'react-native';
 
+import { useAccess } from '@/sync/access';
 import { filterPAs, filterPitches, type StatFilters } from '@/stats/filters';
 
 import { FilterBar } from './FilterBar';
@@ -43,6 +44,8 @@ export function PlayerStatsSection({ playerId, teamId }: { playerId: string; tea
     [allCredited, allPitched, filters, d, teamId],
   );
 
+  const access = useAccess();
+  if (!access.canSeePlayer(playerId)) return <Empty text={`Individual stats are hidden. ${access.hiddenNote}`} />;
   if (!hasHitting && !hasPitching) return <Empty text="No charted pitches for this player yet." />;
 
   return (

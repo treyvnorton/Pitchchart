@@ -2,6 +2,7 @@
  * One game's report: line score, pitch counts per pitcher, and every batter's
  * at-bats with the pitch sequence (like the game summary, read-only here).
  */
+import { useAccess } from '@/sync/access';
 import { router } from 'expo-router';
 import { useMemo, useState } from 'react';
 import { ScrollView, StyleSheet, Text, View } from 'react-native';
@@ -16,6 +17,7 @@ import { Empty, Note, SectionTitle, Segmented, StatTable } from './ui';
 import { useDerivedStats, useFinalScore } from './useStats';
 
 export function GameReportView({ gameId }: { gameId: string }) {
+  const access = useAccess();
   const d = useDerivedStats();
   const finalScore = useFinalScore(gameId);
   const game = d.gamesById.get(gameId);
@@ -23,7 +25,13 @@ export function GameReportView({ gameId }: { gameId: string }) {
   const [sideIdx, setSideIdx] = useState<'0' | '1'>(game && game.homeAway === 'home' ? '1' : '0');
   if (!game || !report) return <Empty text="Game not found." />;
   const ls = report.lineScore;
-  const side = report.sides[Number(sideIdx)];
+  const fullSide = report.sides[Number(sideIdx)];
+  // Totals stay; individual rows only where this account may see them.
+  const side = {
+    ...fullSide,
+    batters: fullSide.batters.filter((b) => access.canSeePlayer(b.player.id)),
+    opposingPitchers: fullSide.opposingPitchers.filter((p) => access.canSeePlayer(p.player.id)),
+  };
   const opp = d.teamsById.get(game.opponentId);
 
   return (

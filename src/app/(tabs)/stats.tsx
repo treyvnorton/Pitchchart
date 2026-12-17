@@ -8,10 +8,12 @@ import { useTable } from '@/data/store';
 import { hasSampleData, loadSampleData, removeSampleData } from '@/features/stats/sampleData';
 import { TeamStatsView } from '@/features/stats/TeamStatsView';
 import { Chip } from '@/features/stats/ui';
+import { useAccess } from '@/sync/access';
 
 /** Stats tab: our team's reports, with opponents one tap away. */
 export default function StatsScreen() {
   const teams = useTable('teams');
+  const access = useAccess();
   const games = useTable('games');
   const ourTeam = useMemo(() => teams.find((t) => t.isOurs), [teams]);
   const opponents = useMemo(
@@ -40,7 +42,7 @@ export default function StatsScreen() {
         teamId={ourTeam.id}
         header={
           <View>
-            {opponents.length > 0 && (
+            {access.scouting && opponents.length > 0 && (
               <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={st.opps}>
                 <Text style={st.oppsLabel}>Opponents</Text>
                 {opponents.map((t) => (
@@ -51,6 +53,7 @@ export default function StatsScreen() {
           </View>
         }
       />
+      {access.editor ? (
       <View style={st.sample}>
         {sample || hasSampleData() ? (
           <Pressable onPress={clear}>
@@ -62,6 +65,7 @@ export default function StatsScreen() {
           </Pressable>
         )}
       </View>
+      ) : null}
     </ScrollView>
   );
 }
