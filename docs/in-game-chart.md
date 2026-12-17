@@ -16,7 +16,9 @@ What it does today, how to use it, and the calls made where the spec left a ques
 7. When the at-bat is over, **Next batter ↑** or swipe up. Swipe down goes back a batter.
 8. Pinch in (or **Full sheet**) to see the whole page. Swipe across to flip to the other team's sheet.
 9. Corner scoreboard: runs with − / +, tap a base to put a runner on or off, tap the out dots. Tapping the third out moves to the next half inning, clears outs and bases, and flips the sheet. The ◀ ▶ arrows fix the inning by hand.
-10. Tap the **Pitching** box to change pitchers (or fix the current pitcher's name and number). Tap a batter's name to rename them or bring in a substitute; SUB is marked and the old name is crossed out on the row.
+10. The **⋯** button in the top-right corner holds **Save and exit**, **End game…** (game over, mercy rule, rain, darkness, time limit, forfeit or other, with an optional note), **Resume charting** for a game already ended, and **Game page**. Charting saves after every tap, so exiting never loses anything.
+11. When the last scheduled inning is finished (or the home team leads after the top of the last inning), the app asks **Is the game over?** Pick **Game over** to end it, or **Game continuing** for extra innings. The number of innings comes from the game, which defaults to the season's innings per game.
+12. Tap the **Pitching** box to change pitchers (or fix the current pitcher's name and number). Tap a batter's name to rename them or bring in a substitute; SUB is marked and the old name is crossed out on the row.
 
 Every pitch saves the count before it, its type and result, the pitcher shown at that moment, the batter, lineup spot, and a copy of the scoreboard (inning, half, outs, runners, runs).
 
@@ -35,7 +37,7 @@ Every pitch saves the count before it, its type and result, the pitcher shown at
 11. **The header's PITCHER line and inning table** show the pitcher currently on the mound for that sheet, as the spec says the totals follow a pitching change.
 12. **Hit by pitch doesn't change the count**: an HBP on 3-2 shows COUNT 3-2.
 13. **Shaded bases** in a square show who was on base when the at-bat began (from the paper legend).
-14. **Mark game final** is in the ☰ menu. Nothing is deleted.
+14. **Ending a game** keeps everything and can be undone with Resume charting. A FINAL banner shows on the chart; edits still save. The "Is the game over?" question only comes from tapping the third out, not from the inning arrows.
 15. **Storage**: everything saves on the device after every tap (AsyncStorage). No accounts or sync yet.
 
 ## Not built yet

@@ -5,6 +5,9 @@ import { createGame } from '../setup';
 import {
   advanceHalfInning,
   changePitcher,
+  endGame,
+  resumeGame,
+  shouldAskGameOver,
   countAfter,
   editPitch,
   findPA,
@@ -182,5 +185,32 @@ describe('scoreboard', () => {
   it('stores data in tables', () => {
     throwPitches(['B']);
     expect(getTable('pitches')).toHaveLength(1);
+  });
+});
+
+describe('ending the game', () => {
+  it('asks after the last scheduled inning, or when the home team leads after the top', () => {
+    // 7-inning game, we are home.
+    const base = { gameId: game.id, ourRuns: 0, theirRuns: 0, outs: 0, on1: false, on2: false, on3: false };
+    expect(shouldAskGameOver(game, { ...base, inning: 7, half: 'top' })).toBe(false);
+    expect(shouldAskGameOver(game, { ...base, inning: 8, half: 'top' })).toBe(true);
+    expect(shouldAskGameOver(game, { ...base, inning: 7, half: 'bottom', ourRuns: 3, theirRuns: 1 })).toBe(true);
+    expect(shouldAskGameOver(game, { ...base, inning: 7, half: 'bottom', ourRuns: 1, theirRuns: 3 })).toBe(false);
+    expect(shouldAskGameOver(game, { ...base, inning: 5, half: 'bottom', ourRuns: 12, theirRuns: 0 })).toBe(false);
+  });
+
+  it('ends early with a reason and can resume', () => {
+    updateScoreboard(game.id, { inning: 5, half: 'bottom' });
+    endGame(game, 'mercy', '10-run rule');
+    expect(getRecord('games', game.id)).toMatchObject({ status: 'final', endReason: 'mercy', endNote: '10-run rule', endedInning: 5, endedHalf: 'bottom' });
+    resumeGame(game.id);
+    expect(getRecord('games', game.id)!.status).toBe('in_progress');
+    expect(getRecord('games', game.id)!.endReason).toBeUndefined();
+  });
+
+  it('takes innings per game from the active season', () => {
+    const s = create('seasons', { name: 'Spring', teamId: game.teamId, isActive: true, inningsPerGame: 9 });
+    const g = createGame({ seasonId: s.id });
+    expect(g.inningsScheduled).toBe(9);
   });
 });

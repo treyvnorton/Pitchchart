@@ -13,6 +13,7 @@ import {
   Pressable,
   StyleSheet,
   Text,
+  TextInput,
   View,
   type GestureResponderEvent,
   type LayoutChangeEvent,
@@ -22,13 +23,18 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { Colors, Paper } from '@/constants/theme';
 import { battingTeamId as battingTeamFor, create, getScoreboard, update } from '@/data/repo';
-import { getRecord, getTable, useRecord, useSettings } from '@/data/store';
-import type { FieldPoint, Id, PAResult, Pitch, PitchTypeCode, Player } from '@/data/types';
+import { flush, getRecord, getTable, useRecord, useSettings } from '@/data/store';
+import type { FieldPoint, GameEndReason, Id, PAResult, Pitch, PitchTypeCode, Player } from '@/data/types';
 import {
   advanceHalfInning,
   changePitcher,
   changeRuns,
   editPitch,
+  END_REASON_LABELS,
+  endGame,
+  regulationComplete,
+  resumeGame,
+  shouldAskGameOver,
   nextSquare,
   pitchesOf,
   prevSquare,
@@ -71,7 +77,9 @@ type PopupState =
   | { kind: 'other' }
   | { kind: 'pitcher' }
   | { kind: 'batter'; spot: number }
-  | { kind: 'menu' };
+  | { kind: 'menu' }
+  | { kind: 'endGame' }
+  | { kind: 'gameOver' };
 
 const tick = () => {
   if (Platform.OS !== 'web') void Haptics.selectionAsync();
@@ -263,8 +271,16 @@ export function GameChartScreen({ gameId }: { gameId: string }) {
     if (ended) {
       const next = getScoreboard(game.id);
       flipTo(battingTeamFor(game, next.half));
-      showToast(`Three outs · ${next.half === 'top' ? 'Top' : 'Bottom'} ${next.inning}`);
+      if (game.status !== 'final' && shouldAskGameOver(game, next)) setPopup({ kind: 'gameOver' });
+      else showToast(`Three outs · ${next.half === 'top' ? 'Top' : 'Bottom'} ${next.inning}`);
     }
+  };
+  const saveAndExit = () => {
+    setPopup(undefined);
+    void flush().finally(() => {
+      if (router.canGoBack()) router.back();
+      else router.replace(`/schedule/${game.id}`);
+    });
   };
   const onInning = (dir: 1 | -1) => {
     const next = dir > 0 ? advanceHalfInning(game.id) : previousHalfInning(game.id);
@@ -295,9 +311,6 @@ export function GameChartScreen({ gameId }: { gameId: string }) {
   return (
     <SafeAreaView style={styles.root} edges={['top', 'left', 'right', 'bottom']}>
       <View style={styles.topBar}>
-        <Pressable onPress={() => setPopup({ kind: 'menu' })} style={styles.topBtn} accessibilityLabel="Game menu">
-          <Text style={styles.topBtnText}>☰</Text>
-        </Pressable>
         <Pressable onPress={flip} style={styles.sheetTitle} accessibilityLabel="Flip sheet" testID="flip-sheet">
           <Text style={styles.sheetKicker}>{ourAtBat ? 'OFFENSE · OUR HITTERS' : 'DEFENSE · THEIR HITTERS'}</Text>
           <Text style={styles.sheetName} numberOfLines={1}>
@@ -328,7 +341,18 @@ export function GameChartScreen({ gameId }: { gameId: string }) {
           onBase={(b) => toggleBase(game.id, b)}
           onInning={onInning}
         />
+        <Pressable onPress={() => setPopup({ kind: 'menu' })} style={styles.dotsBtn} accessibilityLabel="Game menu" testID="game-menu">
+          <Text style={styles.dotsText}>⋯</Text>
+        </Pressable>
       </View>
+      {game.status === 'final' ? (
+        <View style={styles.finalBanner}>
+          <Text style={styles.finalText}>
+            FINAL{game.endReason && game.endReason !== 'complete' ? ` · ${END_REASON_LABELS[game.endReason]}` : ''}
+            {game.endedInning ? ` · ended ${game.endedHalf === 'bottom' ? 'bottom' : 'top'} ${game.endedInning}` : ''} · edits still save
+          </Text>
+        </View>
+      ) : null}
 
       <View
         ref={areaRef}
@@ -524,26 +548,102 @@ export function GameChartScreen({ gameId }: { gameId: string }) {
           })()
         : null}
       {popup?.kind === 'menu' ? (
-        <Popup title="Game" onClose={() => setPopup(undefined)}>
+        <Popup
+          title="Game"
+          subtitle={`${sb.half === 'top' ? 'Top' : 'Bottom'} ${sb.inning} · ${game.inningsScheduled}-inning game · everything is saved as you chart`}
+          onClose={() => setPopup(undefined)}>
           <View style={{ gap: 8 }}>
-            <ChoiceButton label="Back to games" onPress={() => router.back()} />
+            <ChoiceButton testID="menu-save-exit" label="Save and exit" onPress={saveAndExit} />
             {game.status !== 'final' ? (
+              <ChoiceButton testID="menu-end-game" label="End game…" sub="Final, mercy rule, rain, darkness…" tone="danger" onPress={() => setPopup({ kind: 'endGame' })} />
+            ) : (
               <ChoiceButton
-                label="Mark game final"
-                tone="danger"
+                testID="menu-resume"
+                label="Resume charting"
+                sub="Reopen this game as in progress"
                 onPress={() => {
-                  update('games', game.id, { status: 'final' });
+                  resumeGame(game.id);
                   setPopup(undefined);
-                  router.back();
                 }}
               />
-            ) : (
-              <ChoiceButton label="Reopen game" onPress={() => update('games', game.id, { status: 'in_progress' })} />
             )}
+            <ChoiceButton label="Game page" sub="Lineups, details and score" onPress={() => router.push(`/schedule/${game.id}`)} />
+            <ChoiceButton label="Keep charting" tone="muted" onPress={() => setPopup(undefined)} />
+          </View>
+        </Popup>
+      ) : null}
+      {popup?.kind === 'endGame' ? (
+        <EndGamePopup
+          summary={`${ourTeam?.shortName || 'Us'} ${sb.ourRuns} – ${theirTeam?.shortName || 'Them'} ${sb.theirRuns} · ${sb.half === 'top' ? 'Top' : 'Bottom'} ${sb.inning}`}
+          regulationDone={regulationComplete(game, sb) || shouldAskGameOver(game, sb)}
+          onClose={() => setPopup(undefined)}
+          onEnd={(reason, note) => {
+            endGame(game, reason, note);
+            setPopup(undefined);
+            saveAndExit();
+          }}
+        />
+      ) : null}
+      {popup?.kind === 'gameOver' ? (
+        <Popup
+          title="Is the game over?"
+          subtitle={`${game.inningsScheduled} innings are done. Score: ${ourTeam?.shortName || 'Us'} ${sb.ourRuns}, ${theirTeam?.shortName || 'Them'} ${sb.theirRuns}.`}
+          onClose={() => setPopup(undefined)}>
+          <View style={{ gap: 8 }}>
+            <ChoiceButton
+              testID="game-over-yes"
+              label="Game over"
+              tone="primary"
+              onPress={() => {
+                endGame(game, 'complete');
+                setPopup(undefined);
+                saveAndExit();
+              }}
+            />
+            <ChoiceButton testID="game-over-no" label="Game continuing" sub="Extra innings: keep charting" onPress={() => setPopup(undefined)} />
           </View>
         </Popup>
       ) : null}
     </SafeAreaView>
+  );
+}
+
+const END_REASONS: GameEndReason[] = ['complete', 'mercy', 'rain', 'darkness', 'time_limit', 'forfeit', 'other'];
+
+/** Pick why the game ended (played out, or called early) and confirm. */
+function EndGamePopup({
+  summary,
+  regulationDone,
+  onEnd,
+  onClose,
+}: {
+  summary: string;
+  regulationDone: boolean;
+  onEnd: (reason: GameEndReason, note?: string) => void;
+  onClose: () => void;
+}) {
+  const [reason, setReason] = useState<GameEndReason | undefined>(regulationDone ? 'complete' : undefined);
+  const [note, setNote] = useState('');
+  return (
+    <Popup title="End game" subtitle={`${summary}. The game is marked final; nothing is deleted and you can resume later.`} onClose={onClose}>
+      <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
+        {END_REASONS.map((r) => (
+          <ChoiceButton key={r} testID={`end-${r}`} label={END_REASON_LABELS[r]} selected={reason === r} onPress={() => setReason(r)} />
+        ))}
+      </View>
+      <TextInput
+        value={note}
+        onChangeText={setNote}
+        placeholder="Note (optional), e.g. 10-run rule after 5"
+        style={styles.noteInput}
+      />
+      <ChoiceButton
+        testID="end-confirm"
+        label={reason ? `End game · ${END_REASON_LABELS[reason]}` : 'Pick a reason'}
+        tone={reason ? 'danger' : 'muted'}
+        onPress={() => reason && onEnd(reason, note)}
+      />
+    </Popup>
   );
 }
 
@@ -607,6 +707,11 @@ const styles = StyleSheet.create({
   area: { flex: 1, overflow: 'hidden', backgroundColor: '#fff' },
   hint: { position: 'absolute', bottom: 8, left: 0, right: 0, alignItems: 'center' },
   hintText: { backgroundColor: 'rgba(26,26,26,0.75)', color: '#fff', paddingHorizontal: 12, paddingVertical: 5, borderRadius: 12, fontSize: 12, overflow: 'hidden' },
+  dotsBtn: { width: 44, height: 44, borderRadius: 22, borderWidth: 1.5, borderColor: Paper.ink, backgroundColor: '#fff', alignItems: 'center', justifyContent: 'center' },
+  dotsText: { fontSize: 24, fontWeight: '900', color: Paper.ink, lineHeight: 26 },
+  finalBanner: { backgroundColor: Paper.ink, paddingVertical: 4, alignItems: 'center' },
+  finalText: { color: '#fff', fontWeight: '800', fontSize: 12, letterSpacing: 0.5 },
+  noteInput: { borderWidth: 1, borderColor: '#bbb', borderRadius: 8, paddingHorizontal: 10, paddingVertical: 8, fontSize: 16, marginVertical: 10 },
   toast: { position: 'absolute', top: 12, left: 0, right: 0, alignItems: 'center' },
   toastText: { backgroundColor: Paper.ink, color: '#fff', paddingHorizontal: 14, paddingVertical: 7, borderRadius: 14, fontWeight: '700', overflow: 'hidden' },
 });

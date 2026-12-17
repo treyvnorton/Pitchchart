@@ -37,6 +37,8 @@ export interface Season extends BaseRecord {
   /** Our team this season belongs to. */
   teamId: Id;
   isActive: boolean;
+  /** Regulation innings per game this season (e.g. 7 for high school); new games default to it. */
+  inningsPerGame?: number;
 }
 
 export type Bats = 'L' | 'R' | 'S';
@@ -75,6 +77,9 @@ export interface RosterEntry extends BaseRecord {
 // ---------------------------------------------------------------------------
 
 export type GameStatus = 'scheduled' | 'in_progress' | 'final';
+
+/** Why a game ended: played out, or called early. */
+export type GameEndReason = 'complete' | 'mercy' | 'rain' | 'darkness' | 'time_limit' | 'forfeit' | 'other';
 export type HomeAway = 'home' | 'away';
 export type Half = 'top' | 'bottom';
 
@@ -90,6 +95,12 @@ export interface Game extends BaseRecord {
   location?: string;
   inningsScheduled: number;
   status: GameStatus;
+  /** Set when the game is ended from the chart. */
+  endReason?: GameEndReason;
+  endNote?: string;
+  /** Inning and half in progress when the game ended. */
+  endedInning?: number;
+  endedHalf?: Half;
   notes?: string;
 }
 
