@@ -21,6 +21,7 @@ import type {
   BattedBallType,
   FieldPoint,
   Game,
+  GameEndReason,
   Id,
   PAResult,
   Pitch,
@@ -441,4 +442,58 @@ export function spotWasSubbed(gameId: Id, teamId: Id, spot: number): boolean {
   return getTable('lineupSlots').some(
     (s) => s.gameId === gameId && s.teamId === teamId && s.spot === spot && s.order > 0,
   );
+}
+
+// ---------------------------------------------------------------------------
+// Ending a game
+// ---------------------------------------------------------------------------
+
+export const END_REASON_LABELS: Record<GameEndReason, string> = {
+  complete: 'Game over (played out)',
+  mercy: 'Mercy rule',
+  rain: 'Rain / weather',
+  darkness: 'Darkness',
+  time_limit: 'Time limit',
+  forfeit: 'Forfeit',
+  other: 'Other',
+};
+
+/** Is the game past regulation (the scheduled innings have been played)? */
+export function regulationComplete(game: Game, sb: Scoreboard): boolean {
+  return sb.inning > game.inningsScheduled;
+}
+
+/** End the game (final), recording why and where it stopped. Nothing is deleted. */
+export function endGame(game: Game, reason: GameEndReason, note?: string) {
+  const sb = getScoreboard(game.id);
+  update('games', game.id, {
+    status: 'final',
+    endReason: reason,
+    endNote: note?.trim() || undefined,
+    endedInning: sb.inning,
+    endedHalf: sb.half,
+  });
+}
+
+/** Undo an end of game so charting can continue. */
+export function resumeGame(gameId: Id) {
+  update('games', gameId, {
+    status: 'in_progress',
+    endReason: undefined,
+    endNote: undefined,
+    endedInning: undefined,
+    endedHalf: undefined,
+  });
+}
+
+/**
+ * After a half inning ends, should we ask "Is the game over?"
+ * True when a full inning at or past regulation just finished, or when the
+ * top of the last (or an extra) inning finished with the home team ahead.
+ */
+export function shouldAskGameOver(game: Game, after: Scoreboard): boolean {
+  const homeRuns = game.homeAway === 'home' ? after.ourRuns : after.theirRuns;
+  const awayRuns = game.homeAway === 'home' ? after.theirRuns : after.ourRuns;
+  if (after.half === 'top') return after.inning - 1 >= game.inningsScheduled;
+  return after.inning >= game.inningsScheduled && homeRuns > awayRuns;
 }

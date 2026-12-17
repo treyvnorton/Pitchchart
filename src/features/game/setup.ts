@@ -4,7 +4,7 @@
  * game with placeholder lineups so the chart can be used right away.
  */
 import { create, ensureOurTeam, getScoreboard, setScoreboard, todayDate } from '@/data/repo';
-import { getSettings, getTable, transact } from '@/data/store';
+import { getRecord, getSettings, getTable, transact } from '@/data/store';
 import type { Game, HomeAway, Id, Player } from '@/data/types';
 
 export interface NewGameInput {
@@ -44,14 +44,17 @@ export function createGame(input: NewGameInput = {}): Game {
         existing?.id ??
         create('teams', { name, shortName: name.slice(0, 3).toUpperCase(), isOurs: false }).id;
     }
+    const seasonId = input.seasonId ?? getSettings().activeSeasonId;
+    const season = getRecord('seasons', seasonId);
     const game = create('games', {
       teamId: us.id,
       opponentId,
-      seasonId: input.seasonId ?? getSettings().activeSeasonId,
+      seasonId,
       date: input.date ?? todayDate(),
       homeAway: input.homeAway ?? 'home',
       location: input.location,
-      inningsScheduled: input.inningsScheduled ?? 7,
+      // Innings per game come from the season setting unless given.
+      inningsScheduled: input.inningsScheduled ?? season?.inningsPerGame ?? 7,
       status: 'in_progress',
     });
     const lineups: [Id, Id[] | undefined][] = [

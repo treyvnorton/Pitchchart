@@ -88,7 +88,9 @@ export function ChoiceButton({
         ]}>
         {label}
       </Text>
-      {sub ? <Text style={styles.choiceSub}>{sub}</Text> : null}
+      {sub ? (
+        <Text style={[styles.choiceSub, (tone === 'primary' || tone === 'danger') && { color: 'rgba(255,255,255,0.85)' }]}>{sub}</Text>
+      ) : null}
     </Pressable>
   );
 }
