@@ -11,15 +11,19 @@ npm test                # unit tests (jest-expo)
 npm run typecheck       # TypeScript
 ```
 
+To turn on logins and cloud sync, copy `.env.example` to `.env.local` and set up the database once. See [docs/accounts-and-sync.md](docs/accounts-and-sync.md). Without it the app runs on the device only.
+
 ## Layout
 
 | Path | What lives there |
 | --- | --- |
 | `src/app/` | Routes (expo-router). `(tabs)/` holds the five main areas: Games (`index`), Roster, Opponents, Stats, Settings. `game/[id]` is the full-screen in-game chart. |
 | `src/data/types.ts` | The shared data model: Team, Season, Player, RosterEntry, Game, Scoreboard, LineupSlot, PitchingAppearance, PlateAppearance, Pitch, PitchType. |
-| `src/data/store.ts` | Normalized in-memory store with React hooks (`useTable`, `useRecord`, `useSettings`), saved to device storage after every change (offline first). |
+| `src/data/store.ts` | Normalized in-memory store with React hooks (`useTable`, `useRecord`, `useSettings`), saved to device storage after every change (offline first) and synced through `src/sync/` when signed in. |
 | `src/data/repo.ts` | Record helpers: `create`, `update`, `newId`, `ensureOurTeam`, lineup and scoreboard helpers. |
 | `src/data/pitchTypes.ts` | Pitch type list and the code/label tables for pitch results, PA results and batted-ball types. |
+| `src/sync/` | Logins, team membership, access rules and offline-first cloud sync (Supabase). See docs/accounts-and-sync.md. |
+| `supabase/` | Database migrations and Supabase settings. |
 | `src/features/<area>/` | Feature code (components, logic) for each area. `features/game/` is the in-game chart. |
 
 ## Data model rules
