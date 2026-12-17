@@ -1,14 +1,612 @@
+/**
+ * The in-game pitch chart. Shows the paper sheet for the team at bat; tap a
+ * square to zoom in on that at-bat, swipe up for the next batter, pinch in to
+ * see the whole sheet again, swipe across to flip to the other team's sheet.
+ */
+import * as Haptics from 'expo-haptics';
 import { router } from 'expo-router';
-import { Pressable, Text, View } from 'react-native';
+import { useCallback, useMemo, useRef, useState, type ComponentRef } from 'react';
+import {
+  Dimensions,
+  PanResponder,
+  Platform,
+  Pressable,
+  StyleSheet,
+  Text,
+  View,
+  type GestureResponderEvent,
+  type LayoutChangeEvent,
+  type PanResponderGestureState,
+} from 'react-native';
+import { SafeAreaView } from 'react-native-safe-area-context';
 
-/** Placeholder; the in-game chart is being built in this module. */
+import { Colors, Paper } from '@/constants/theme';
+import { battingTeamId as battingTeamFor, create, getScoreboard, update } from '@/data/repo';
+import { getRecord, getTable, useRecord, useSettings } from '@/data/store';
+import type { FieldPoint, Id, PAResult, Pitch, PitchTypeCode, Player } from '@/data/types';
+import {
+  advanceHalfInning,
+  changePitcher,
+  changeRuns,
+  editPitch,
+  nextSquare,
+  pitchesOf,
+  prevSquare,
+  previousHalfInning,
+  recordPitch,
+  setBattedBall,
+  setOtherOutcome,
+  setOutcome,
+  substitute,
+  tapOut,
+  toggleBase,
+  undoLast,
+  upNextSquare,
+  type SquareKey,
+} from './engine';
+import {
+  BattedBallTypePopup,
+  ChoiceButton,
+  OtherPopup,
+  OutcomePopup,
+  PitchTypePopup,
+  PlayerForm,
+  PlayerPickerPopup,
+  Popup,
+  StrikeResultPopup,
+  type NewPlayerInput,
+} from './popups';
+import { PitcherIndicator, ScoreboardCorner } from './Scoreboard';
+import { labelAt, SHEET_H, SHEET_W, squareAt } from './sheet/geometry';
+import { PaperSheet } from './sheet/PaperSheet';
+import { EMPTY_SQUARE, squareId, useSheetView } from './sheetView';
+import { ZoomedSquare } from './ZoomedSquare';
+
+type PopupState =
+  | { kind: 'pitchType'; pitchKind: 'ball' | 'strike' }
+  | { kind: 'strikeResult'; type: PitchTypeCode }
+  | { kind: 'editPitch'; pitch: Pitch }
+  | { kind: 'bbType' }
+  | { kind: 'outcome' }
+  | { kind: 'other' }
+  | { kind: 'pitcher' }
+  | { kind: 'batter'; spot: number }
+  | { kind: 'menu' };
+
+const tick = () => {
+  if (Platform.OS !== 'web') void Haptics.selectionAsync();
+};
+
+const AB_PER_PAGE = 5;
+
 export function GameChartScreen({ gameId }: { gameId: string }) {
+  const game = useRecord('games', gameId);
+  const settings = useSettings();
+  const sb = settings.scoreboards[gameId] ?? getScoreboard(gameId);
+
+  const [viewTeamId, setViewTeamId] = useState<Id | undefined>(() => (game ? battingTeamFor(game, sb.half) : undefined));
+  const [focus, setFocus] = useState<SquareKey | undefined>(() =>
+    game ? upNextSquare(game.id, battingTeamFor(game, sb.half)) : undefined,
+  );
+  // On a phone the charter works mostly zoomed into one square (spec: Platform).
+  const [mode, setMode] = useState<'sheet' | 'zoom'>(() => (Dimensions.get('window').width < 600 ? 'zoom' : 'sheet'));
+  const [sheetPage, setSheetPage] = useState(0);
+  const [popup, setPopup] = useState<PopupState | undefined>();
+  const [pendingLine, setPendingLine] = useState<FieldPoint | undefined>();
+  const [drawingLine, setDrawingLine] = useState<FieldPoint | undefined>();
+  const [toast, setToast] = useState<string | undefined>();
+  const [area, setArea] = useState({ w: 0, h: 0, x: 0, y: 0 });
+  const areaRef = useRef<ComponentRef<typeof View>>(null);
+
+  const view = useSheetView(game, viewTeamId);
+  const ourTeam = useRecord('teams', game?.teamId);
+  const theirTeam = useRecord('teams', game?.opponentId);
+
+  const showToast = useCallback((s: string) => {
+    setToast(s);
+    setTimeout(() => setToast((t) => (t === s ? undefined : t)), 1800);
+  }, []);
+
+  // ---------------------------------------------------------------- navigation
+  const flipTo = useCallback(
+    (teamId: Id) => {
+      if (!game) return;
+      setViewTeamId(teamId);
+      const f = upNextSquare(game.id, teamId);
+      setFocus(f);
+      setSheetPage(Math.floor((f.column - 1) / AB_PER_PAGE));
+      setPendingLine(undefined);
+    },
+    [game],
+  );
+  const flip = useCallback(() => {
+    if (!game || !viewTeamId) return;
+    flipTo(viewTeamId === game.teamId ? game.opponentId : game.teamId);
+    tick();
+  }, [game, viewTeamId, flipTo]);
+
+  const goNext = useCallback(() => {
+    if (!game || !focus) return;
+    const n = nextSquare(game.id, focus);
+    setFocus(n);
+    setSheetPage(Math.floor((n.column - 1) / AB_PER_PAGE));
+    setPendingLine(undefined);
+    tick();
+  }, [game, focus]);
+  const goPrev = useCallback(() => {
+    if (!focus) return;
+    const p = prevSquare(focus);
+    setFocus(p);
+    setSheetPage(Math.floor((p.column - 1) / AB_PER_PAGE));
+    setPendingLine(undefined);
+    tick();
+  }, [focus]);
+  const zoomOut = useCallback(() => {
+    setMode('sheet');
+    if (focus) setSheetPage(Math.floor((focus.column - 1) / AB_PER_PAGE));
+  }, [focus]);
+
+  // ---------------------------------------------------------------- sheet hit-testing
+  const sheetPoint = (pageX: number, pageY: number) => {
+    const k = Math.min(area.w / SHEET_W, area.h / SHEET_H);
+    const ox = area.x + (area.w - SHEET_W * k) / 2;
+    const oy = area.y + (area.h - SHEET_H * k) / 2;
+    return { x: (pageX - ox) / k, y: (pageY - oy) / k };
+  };
+  const onSheetTap = (pageX: number, pageY: number) => {
+    if (!viewTeamId) return;
+    const p = sheetPoint(pageX, pageY);
+    const sq = squareAt(p.x, p.y);
+    if (sq) {
+      const key = { battingTeamId: viewTeamId, spot: sq.spot, column: sheetPage * AB_PER_PAGE + sq.columnOnPage };
+      setFocus(key);
+      setMode('zoom');
+      setPendingLine(undefined);
+      tick();
+      return;
+    }
+    const spot = labelAt(p.x, p.y);
+    if (spot) setPopup({ kind: 'batter', spot });
+  };
+
+  // ---------------------------------------------------------------- gestures
+  const gesture = useRef({ pinchStart: 0, pinched: false, multi: false });
+  const handlers = useRef({
+    mode,
+    drawing: false,
+    onSheetTap,
+    flip,
+    goNext,
+    goPrev,
+    zoomOut,
+  });
+  handlers.current = { mode, drawing: !!drawingLine, onSheetTap, flip, goNext, goPrev, zoomOut };
+
+  const pan = useMemo(() => {
+    const dist = (e: GestureResponderEvent) => {
+      const t = e.nativeEvent.touches;
+      if (!t || t.length < 2) return 0;
+      return Math.hypot(t[0].pageX - t[1].pageX, t[0].pageY - t[1].pageY);
+    };
+    const end = (e: GestureResponderEvent, g: PanResponderGestureState) => {
+      const h = handlers.current;
+      const st = gesture.current;
+      if (st.pinched || st.multi) return;
+      const { dx, dy } = g;
+      const ax = Math.abs(dx);
+      const ay = Math.abs(dy);
+      if (ax < 10 && ay < 10) {
+        if (h.mode === 'sheet') h.onSheetTap(e.nativeEvent.pageX, e.nativeEvent.pageY);
+        return;
+      }
+      if (ax > 70 && ax > ay * 1.4) {
+        h.flip();
+        return;
+      }
+      if (h.mode === 'zoom' && ay > 60 && ay > ax * 1.4) {
+        if (dy < 0) h.goNext();
+        else h.goPrev();
+      }
+    };
+    return PanResponder.create({
+      onStartShouldSetPanResponder: () => handlers.current.mode === 'sheet',
+      onMoveShouldSetPanResponder: (e, g) =>
+        !handlers.current.drawing &&
+        ((e.nativeEvent.touches?.length ?? 0) >= 2 || Math.abs(g.dx) > 18 || Math.abs(g.dy) > 18),
+      onPanResponderGrant: (e) => {
+        gesture.current = { pinchStart: dist(e), pinched: false, multi: (e.nativeEvent.touches?.length ?? 0) >= 2 };
+      },
+      onPanResponderMove: (e) => {
+        const st = gesture.current;
+        const d = dist(e);
+        if (d > 0) {
+          st.multi = true;
+          if (!st.pinchStart) st.pinchStart = d;
+          else if (!st.pinched && handlers.current.mode === 'zoom' && d < st.pinchStart * 0.72) {
+            st.pinched = true;
+            handlers.current.zoomOut();
+          }
+        }
+      },
+      onPanResponderRelease: end,
+      onPanResponderTerminationRequest: () => true,
+    });
+  }, []);
+
+  if (!game || !view || !focus || !viewTeamId) {
+    return (
+      <SafeAreaView style={styles.center}>
+        <Text>Game not found.</Text>
+        <Pressable onPress={() => router.back()}>
+          <Text style={styles.link}>Back</Text>
+        </Pressable>
+      </SafeAreaView>
+    );
+  }
+
+  const sq = view.squares.get(squareId(focus.spot, focus.column)) ?? EMPTY_SQUARE;
+  const row = view.rows[focus.spot - 1];
+  const fieldingTeamId = view.fieldingTeamId;
+  const ourAtBat = viewTeamId === game.teamId;
+  const maxPage = Math.max(0, Math.floor((Math.max(view.maxColumn, focus.column) - 1) / AB_PER_PAGE));
+  const pitchTypes = settings.pitchTypes;
+
+  // ---------------------------------------------------------------- actions
+  const record = (type: PitchTypeCode, result: Pitch['result']) => {
+    const p = recordPitch(game, focus, { type, result });
+    if (p) tick();
+  };
+  const onRuns = (side: 'ours' | 'theirs', d: number) => changeRuns(game.id, side, d);
+  const onOut = (n: 1 | 2 | 3) => {
+    const ended = tapOut(game.id, n);
+    tick();
+    if (ended) {
+      const next = getScoreboard(game.id);
+      flipTo(battingTeamFor(game, next.half));
+      showToast(`Three outs · ${next.half === 'top' ? 'Top' : 'Bottom'} ${next.inning}`);
+    }
+  };
+  const onInning = (dir: 1 | -1) => {
+    const next = dir > 0 ? advanceHalfInning(game.id) : previousHalfInning(game.id);
+    flipTo(battingTeamFor(game, next.half));
+  };
+
+  const teamPlayers = (teamId: Id): Player[] =>
+    getTable('players')
+      .filter((p) => p.teamId === teamId && p.active)
+      .sort((a, b) => (a.lastName || a.firstName).localeCompare(b.lastName || b.firstName));
+
+  const addPlayer = (teamId: Id, input: NewPlayerInput, pitcher: boolean): Player =>
+    create('players', {
+      teamId,
+      firstName: input.firstName,
+      lastName: input.lastName,
+      number: input.number,
+      bats: input.bats,
+      throws: input.throws,
+      positions: pitcher ? ['P'] : [],
+      active: true,
+    });
+
+  // ---------------------------------------------------------------- render
+  const zoomW = area.w;
+  const zoomH = area.h;
+
   return (
-    <View style={{ flex: 1, alignItems: 'center', justifyContent: 'center' }}>
-      <Text>Pitch chart for game {gameId}</Text>
-      <Pressable onPress={() => router.back()}>
-        <Text style={{ color: 'blue', marginTop: 12 }}>Back</Text>
+    <SafeAreaView style={styles.root} edges={['top', 'left', 'right', 'bottom']}>
+      <View style={styles.topBar}>
+        <Pressable onPress={() => setPopup({ kind: 'menu' })} style={styles.topBtn} accessibilityLabel="Game menu">
+          <Text style={styles.topBtnText}>☰</Text>
+        </Pressable>
+        <Pressable onPress={flip} style={styles.sheetTitle} accessibilityLabel="Flip sheet" testID="flip-sheet">
+          <Text style={styles.sheetKicker}>{ourAtBat ? 'OFFENSE · OUR HITTERS' : 'DEFENSE · THEIR HITTERS'}</Text>
+          <Text style={styles.sheetName} numberOfLines={1}>
+            {view.battingTeam?.name ?? ''} batting ⇄
+          </Text>
+        </Pressable>
+        {mode === 'zoom' ? (
+          <Pressable onPress={zoomOut} style={styles.topBtn} testID="zoom-out">
+            <Text style={styles.topBtnText}>Full sheet</Text>
+          </Pressable>
+        ) : maxPage > 0 ? (
+          <View style={{ flexDirection: 'row', gap: 4 }}>
+            {Array.from({ length: maxPage + 1 }, (_, i) => (
+              <Pressable key={i} onPress={() => setSheetPage(i)} style={[styles.topBtn, sheetPage === i && styles.topBtnOn]}>
+                <Text style={[styles.topBtnText, sheetPage === i && { color: '#fff' }]}>p{i + 1}</Text>
+              </Pressable>
+            ))}
+          </View>
+        ) : null}
+        <View style={{ flex: 1 }} />
+        <PitcherIndicator pitcher={view.pitcher} pitches={view.pitcherTotal.pitches} onPress={() => setPopup({ kind: 'pitcher' })} />
+        <ScoreboardCorner
+          sb={sb}
+          ourName={ourTeam?.shortName || ourTeam?.name || 'Us'}
+          theirName={theirTeam?.shortName || theirTeam?.name || 'Them'}
+          onRuns={onRuns}
+          onOut={onOut}
+          onBase={(b) => toggleBase(game.id, b)}
+          onInning={onInning}
+        />
+      </View>
+
+      <View
+        ref={areaRef}
+        style={styles.area}
+        onLayout={(e: LayoutChangeEvent) => {
+          const { width, height } = e.nativeEvent.layout;
+          areaRef.current?.measureInWindow((x, y) => setArea({ w: width, h: height, x, y }));
+          setArea((a) => ({ ...a, w: width, h: height }));
+        }}
+        {...pan.panHandlers}>
+        {area.w > 0 ? (
+          mode === 'sheet' ? (
+            <PaperSheet view={view} page={sheetPage} width={area.w} height={area.h} focus={focus} />
+          ) : (
+            <ZoomedSquare
+              width={zoomW}
+              height={zoomH}
+              row={row}
+              column={focus.column}
+              sq={sq}
+              pendingLine={drawingLine ?? pendingLine}
+              onBallBox={() => setPopup({ kind: 'pitchType', pitchKind: 'ball' })}
+              onStrikeBox={() => setPopup({ kind: 'pitchType', pitchKind: 'strike' })}
+              onPitchPress={(p) => setPopup({ kind: 'editPitch', pitch: p })}
+              onBatterPress={() => setPopup({ kind: 'batter', spot: focus.spot })}
+              onLineDrawing={setDrawingLine}
+              onLineDrawn={(p) => {
+                setDrawingLine(undefined);
+                setPendingLine(p);
+                setPopup({ kind: 'bbType' });
+              }}
+              onResultPress={() => {
+                const pa = sq.pa;
+                if (!pa) return;
+                if (sq.awaitingInPlay && pa.hitLocation) setPopup({ kind: 'outcome' });
+                else if (pa.result && pa.battedBallType) setPopup({ kind: 'outcome' });
+              }}
+              onOther={() => setPopup({ kind: 'other' })}
+              onUndo={() => {
+                const what = undoLast(game, focus);
+                setPendingLine(undefined);
+                if (what) showToast(`Undid last ${what}`);
+              }}
+              onNext={goNext}
+            />
+          )
+        ) : null}
+        {mode === 'sheet' ? (
+          <View style={styles.hint} pointerEvents="none">
+            <Text style={styles.hintText}>Tap a square to chart it · swipe across to flip sheets</Text>
+          </View>
+        ) : null}
+        {toast ? (
+          <View style={styles.toast} pointerEvents="none">
+            <Text style={styles.toastText}>{toast}</Text>
+          </View>
+        ) : null}
+      </View>
+
+      {/* ------------------------------------------------------------ pop-ups */}
+      {popup?.kind === 'pitchType' ? (
+        <PitchTypePopup
+          kind={popup.pitchKind}
+          pitchTypes={pitchTypes}
+          canHbp={popup.pitchKind === 'ball'}
+          onClose={() => setPopup(undefined)}
+          onPick={(type, hbp) => {
+            if (popup.pitchKind === 'ball') {
+              record(type, hbp ? 'HB' : 'B');
+              setPopup(undefined);
+            } else {
+              setPopup({ kind: 'strikeResult', type });
+            }
+          }}
+        />
+      ) : null}
+      {popup?.kind === 'strikeResult' ? (
+        <StrikeResultPopup
+          pitchType={popup.type}
+          strikes={sq.count.strikes}
+          onClose={() => setPopup(undefined)}
+          onPick={(r) => {
+            record(popup.type, r);
+            setPopup(undefined);
+          }}
+        />
+      ) : null}
+      {popup?.kind === 'editPitch'
+        ? (() => {
+            const p = getRecord('pitches', popup.pitch.id) ?? popup.pitch;
+            const list = pitchesOf(p.plateAppearanceId);
+            const isLast = list[list.length - 1]?.id === p.id;
+            const isBall = p.result === 'B' || p.result === 'HB';
+            return (
+              <PitchTypePopup
+                kind={isBall ? 'ball' : 'strike'}
+                pitchTypes={pitchTypes}
+                current={p.type}
+                currentHbp={p.result === 'HB'}
+                canHbp={isBall && isLast}
+                onClose={() => setPopup(undefined)}
+                onPick={(type, hbp) => {
+                  editPitch(game, p.id, { type, hbp: isBall && isLast ? hbp : undefined });
+                  setPopup(undefined);
+                }}
+              />
+            );
+          })()
+        : null}
+      {popup?.kind === 'bbType' ? (
+        <BattedBallTypePopup
+          onClose={() => {
+            setPendingLine(undefined);
+            setPopup(undefined);
+          }}
+          onPick={(t) => {
+            if (sq.pa && pendingLine) setBattedBall(sq.pa.id, t, pendingLine);
+            setPendingLine(undefined);
+            setPopup({ kind: 'outcome' });
+          }}
+        />
+      ) : null}
+      {popup?.kind === 'outcome' && sq.pa ? (
+        <OutcomePopup
+          battedBallType={sq.pa.battedBallType}
+          initialNotation={sq.pa.notation}
+          onClose={() => setPopup(undefined)}
+          onPick={(r, notation) => {
+            setOutcome(game, sq.pa!.id, r, notation);
+            setPopup(undefined);
+            tick();
+          }}
+        />
+      ) : null}
+      {popup?.kind === 'other' ? (
+        <OtherPopup
+          onClose={() => setPopup(undefined)}
+          onPick={(r: PAResult) => {
+            setOtherOutcome(game, focus, r);
+            setPopup(undefined);
+            tick();
+          }}
+        />
+      ) : null}
+      {popup?.kind === 'pitcher' ? (
+        <PlayerPickerPopup
+          title={`Pitching change: ${view.fieldingTeam?.name ?? ''}`}
+          subtitle="Every pitch from now on is credited to the pitcher you pick."
+          mode="pitcher"
+          players={teamPlayers(fieldingTeamId).sort((a, b) => Number(b.positions.includes('P')) - Number(a.positions.includes('P')))}
+          currentId={view.pitcher?.id}
+          onClose={() => setPopup(undefined)}
+          onPick={(p) => {
+            changePitcher(game.id, fieldingTeamId, p.id);
+            setPopup(undefined);
+            showToast(`Now pitching: ${p.number ? `#${p.number} ` : ''}${p.lastName || p.firstName}`);
+          }}
+          onAdd={(input) => {
+            const p = addPlayer(fieldingTeamId, input, true);
+            changePitcher(game.id, fieldingTeamId, p.id);
+            setPopup(undefined);
+          }}
+          extra={
+            view.pitcher ? (
+              <EditPlayerSection player={view.pitcher} mode="pitcher" onSaved={() => setPopup(undefined)} />
+            ) : null
+          }
+        />
+      ) : null}
+      {popup?.kind === 'batter'
+        ? (() => {
+            const r = view.rows[popup.spot - 1];
+            const inLineup = new Set(view.rows.map((x) => x.player?.id));
+            return (
+              <PlayerPickerPopup
+                title={`Spot ${popup.spot}: substitute`}
+                subtitle="Pick a pinch hitter or substitute. The new player takes this row and SUB is marked."
+                mode="batter"
+                players={teamPlayers(viewTeamId).filter((p) => !inLineup.has(p.id))}
+                onClose={() => setPopup(undefined)}
+                onPick={(p) => {
+                  substitute(game.id, viewTeamId, popup.spot, p.id);
+                  setPopup(undefined);
+                }}
+                onAdd={(input) => {
+                  const p = addPlayer(viewTeamId, input, false);
+                  substitute(game.id, viewTeamId, popup.spot, p.id);
+                  setPopup(undefined);
+                }}
+                extra={r.player ? <EditPlayerSection player={r.player} mode="batter" onSaved={() => setPopup(undefined)} /> : null}
+              />
+            );
+          })()
+        : null}
+      {popup?.kind === 'menu' ? (
+        <Popup title="Game" onClose={() => setPopup(undefined)}>
+          <View style={{ gap: 8 }}>
+            <ChoiceButton label="Back to games" onPress={() => router.back()} />
+            {game.status !== 'final' ? (
+              <ChoiceButton
+                label="Mark game final"
+                tone="danger"
+                onPress={() => {
+                  update('games', game.id, { status: 'final' });
+                  setPopup(undefined);
+                  router.back();
+                }}
+              />
+            ) : (
+              <ChoiceButton label="Reopen game" onPress={() => update('games', game.id, { status: 'in_progress' })} />
+            )}
+          </View>
+        </Popup>
+      ) : null}
+    </SafeAreaView>
+  );
+}
+
+/** Inline editor for the current batter's or pitcher's name, number and hands. */
+function EditPlayerSection({ player, mode, onSaved }: { player: Player; mode: 'batter' | 'pitcher'; onSaved: () => void }) {
+  const [open, setOpen] = useState(!player.firstName && /^(Batter \d+|Pitcher)$/.test(player.lastName));
+  if (!open) {
+    return (
+      <Pressable onPress={() => setOpen(true)} style={{ paddingBottom: 10 }}>
+        <Text style={styles.link}>Edit {mode === 'pitcher' ? 'current pitcher' : 'this batter'}’s name, number, hand</Text>
       </Pressable>
+    );
+  }
+  const placeholder = /^(Batter \d+|Pitcher)$/.test(player.lastName) && !player.firstName;
+  return (
+    <View style={{ paddingBottom: 12, marginBottom: 8, borderBottomWidth: 1, borderColor: '#ddd' }}>
+      <Text style={{ fontSize: 13, color: '#555', marginBottom: 6 }}>
+        {mode === 'pitcher' ? 'Current pitcher' : 'Batter in this spot'}
+      </Text>
+      <PlayerForm
+        mode={mode}
+        submitLabel="Save"
+        initial={{
+          firstName: player.firstName,
+          lastName: placeholder ? '' : player.lastName,
+          number: player.number,
+          bats: player.bats,
+          throws: player.throws,
+        }}
+        onSubmit={(p) => {
+          update('players', player.id, { ...p });
+          onSaved();
+        }}
+      />
     </View>
   );
 }
+
+const styles = StyleSheet.create({
+  root: { flex: 1, backgroundColor: '#f2f2ef' },
+  center: { flex: 1, alignItems: 'center', justifyContent: 'center', gap: 12 },
+  link: { color: Colors.light.accent, fontWeight: '700' },
+  topBar: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    flexWrap: 'wrap',
+    gap: 8,
+    paddingHorizontal: 8,
+    paddingVertical: 6,
+    backgroundColor: '#f2f2ef',
+    borderBottomWidth: 1,
+    borderColor: '#ccc',
+    zIndex: 2,
+  },
+  topBtn: { paddingHorizontal: 12, paddingVertical: 8, borderRadius: 8, borderWidth: 1.5, borderColor: Paper.ink, backgroundColor: '#fff' },
+  topBtnOn: { backgroundColor: Paper.ink },
+  topBtnText: { fontWeight: '800', color: Paper.ink, fontSize: 14 },
+  sheetTitle: { paddingHorizontal: 6, maxWidth: 260 },
+  sheetKicker: { fontSize: 10, fontWeight: '800', color: Paper.label, letterSpacing: 0.6 },
+  sheetName: { fontSize: 16, fontWeight: '800', color: Paper.ink },
+  area: { flex: 1, overflow: 'hidden', backgroundColor: '#fff' },
+  hint: { position: 'absolute', bottom: 8, left: 0, right: 0, alignItems: 'center' },
+  hintText: { backgroundColor: 'rgba(26,26,26,0.75)', color: '#fff', paddingHorizontal: 12, paddingVertical: 5, borderRadius: 12, fontSize: 12, overflow: 'hidden' },
+  toast: { position: 'absolute', top: 12, left: 0, right: 0, alignItems: 'center' },
+  toastText: { backgroundColor: Paper.ink, color: '#fff', paddingHorizontal: 14, paddingVertical: 7, borderRadius: 14, fontWeight: '700', overflow: 'hidden' },
+});
