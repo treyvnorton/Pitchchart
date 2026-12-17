@@ -3,14 +3,14 @@
  * the spot), date, time, home or away, location, innings, season.
  */
 import { router, Stack } from 'expo-router';
-import { useMemo, useState } from 'react';
-import { Pressable, Text, View } from 'react-native';
+import { useState } from 'react';
+import { Pressable, StyleSheet, Text, View } from 'react-native';
 
 import { useRecord } from '@/data/store';
 import type { HomeAway, Id } from '@/data/types';
 import { confirm, notify } from '@/features/common/confirm';
 import { isISODate, normalizeTime, todayISO } from '@/features/common/format';
-import { Button, ButtonRow, Card, Field, ListRow, Screen, Segmented, palette, styles as ui } from '@/features/common/ui';
+import { Button, ButtonRow, Field, Screen, Segmented, palette, styles as ui } from '@/features/common/ui';
 import {
   DEFAULT_INNINGS,
   canDeleteGame,
@@ -21,6 +21,7 @@ import {
 } from '@/features/teams/actions';
 import { InningsInput, SeasonPicker } from '@/features/teams/components';
 import { useActiveSeason, useOpponents, useSeasons } from '@/features/teams/hooks';
+import { OpponentChooser, resolveChoice, useOpponentSummaries } from '@/features/teams/OpponentChooser';
 import { seasonForDate } from './logic';
 
 function to12h(hhmm?: string) {
@@ -44,8 +45,10 @@ export function GameFormScreen({
   const active = useActiveSeason();
 
   const [opponentId, setOpponentId] = useState<Id | undefined>(existing?.opponentId ?? opponentParam);
-  const [newOpp, setNewOpp] = useState('');
-  const [search, setSearch] = useState('');
+  const [oppQuery, setOppQuery] = useState(
+    opponents.find((o) => o.id === (existing?.opponentId ?? opponentParam))?.name ?? '',
+  );
+  const summaries = useOpponentSummaries();
   const [date, setDate] = useState(existing?.date ?? todayISO());
   const [time, setTime] = useState(to12h(existing?.time));
   const [homeAway, setHomeAway] = useState<HomeAway>(existing?.homeAway ?? 'home');
@@ -64,13 +67,6 @@ export function GameFormScreen({
     if (!inningsTouched) setInnings(seasonInnings(id));
   };
   const [notes, setNotes] = useState(existing?.notes ?? '');
-  const [addingNew, setAddingNew] = useState(opponents.length === 0);
-
-  const filtered = useMemo(() => {
-    const q = search.trim().toLowerCase();
-    return q ? opponents.filter((o) => o.name.toLowerCase().includes(q)) : opponents;
-  }, [opponents, search]);
-  const picked = opponents.find((o) => o.id === opponentId);
 
   const onDate = (v: string) => {
     setDate(v);
@@ -85,13 +81,11 @@ export function GameFormScreen({
     if (!isISODate(date)) return notify('Check the date', 'Use the format YYYY-MM-DD, for example 2027-03-14.');
     const t = normalizeTime(time);
     if (t === null) return notify('Check the time', 'Use a time like 4:30 PM, or leave it blank.');
-    let oppId = opponentId;
-    if (addingNew) {
-      if (!newOpp.trim()) return notify('Opponent needed', 'Type the opponent name.');
-      const dupe = opponents.find((o) => o.name.toLowerCase() === newOpp.trim().toLowerCase());
-      oppId = dupe?.id ?? createOpponent({ name: newOpp }).id;
-    }
-    if (!oppId) return notify('Opponent needed', 'Pick an opponent or add a new one.');
+    const choice = resolveChoice(summaries, oppQuery, opponentId);
+    if (!choice.opponentId && !choice.newName)
+      return notify('Opponent needed', 'Pick a saved opponent or type a new name.');
+    // A rematch reuses the saved team, so its roster and stats carry over.
+    const oppId = choice.opponentId ?? createOpponent({ name: choice.newName! }).id;
     const input = {
       opponentId: oppId,
       date,
@@ -114,45 +108,14 @@ export function GameFormScreen({
   return (
     <Screen>
       <Stack.Screen options={{ title: existing ? 'Edit game' : 'Schedule game' }} />
-      <Text style={ui.label}>Opponent</Text>
-      {addingNew ? (
-        <>
-          <Field
-            label="New opponent name"
-            value={newOpp}
-            onChangeText={setNewOpp}
-            placeholder="e.g. Central High"
-            autoFocus={!existing}
-            testID="new-opponent-name"
-          />
-          {opponents.length ? (
-            <Button label="Pick a saved opponent instead" kind="ghost" small onPress={() => setAddingNew(false)} />
-          ) : null}
-        </>
-      ) : (
-        <>
-          {opponents.length > 6 ? (
-            <Field label="Search opponents" value={search} onChangeText={setSearch} placeholder="Type a name" />
-          ) : null}
-          <Card style={{ marginBottom: 8 }}>
-            {filtered.map((o, i) => (
-              <ListRow
-                key={o.id}
-                last={i === filtered.length - 1}
-                title={o.name}
-                onPress={() => setOpponentId(o.id)}
-                right={
-                  o.id === opponentId ? <Text style={{ color: palette.accent, fontWeight: '700' }}>✓</Text> : null
-                }
-              />
-            ))}
-            {filtered.length === 0 ? <ListRow last title="No match" /> : null}
-          </Card>
-          <Button label="+ New opponent" kind="ghost" small onPress={() => setAddingNew(true)} />
-          {picked ? <Text style={[ui.hint, { marginBottom: 10 }]}>Selected: {picked.name}</Text> : null}
-        </>
-      )}
-
+      <Text style={st.section}>Who are you playing?</Text>
+      <OpponentChooser
+        query={oppQuery}
+        onQuery={setOppQuery}
+        picked={opponentId}
+        onPick={setOpponentId}
+        autoFocus={!existing && !opponentParam}
+      />
       <View style={{ height: 12 }} />
       <Segmented
         label="We are"
@@ -221,3 +184,7 @@ export function GameFormScreen({
     </Screen>
   );
 }
+
+const st = StyleSheet.create({
+  section: { fontSize: 17, fontWeight: '700', color: palette.ink, marginBottom: 10 },
+});
