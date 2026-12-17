@@ -80,6 +80,20 @@ export interface SeasonInput {
   name: string;
   startDate?: string;
   endDate?: string;
+  inningsPerGame?: number;
+}
+
+/** Used when a season has no innings set (and for games with no season). */
+export const DEFAULT_INNINGS = 7;
+
+export function validInnings(n: number | undefined): n is number {
+  return typeof n === 'number' && Number.isInteger(n) && n >= 1 && n <= 15;
+}
+
+/** Innings per game for a season, falling back to the active season, then 7. */
+export function inningsForSeason(seasonId?: Id | null): number {
+  const s = getRecord('seasons', seasonId ?? undefined) ?? getRecord('seasons', getSettings().activeSeasonId);
+  return validInnings(s?.inningsPerGame) ? s!.inningsPerGame! : DEFAULT_INNINGS;
 }
 
 export function seasonsForOurTeam(): Season[] {
@@ -116,6 +130,7 @@ export function createSeason(
       name: input.name.trim(),
       startDate: input.startDate || undefined,
       endDate: input.endDate || undefined,
+      inningsPerGame: validInnings(input.inningsPerGame) ? input.inningsPerGame : DEFAULT_INNINGS,
       teamId: us.id,
       isActive: false,
     });
@@ -134,11 +149,34 @@ export function createSeason(
   });
 }
 
-export function updateSeason(id: Id, input: SeasonInput): Season | undefined {
-  return update('seasons', id, {
-    name: input.name.trim(),
-    startDate: input.startDate || undefined,
-    endDate: input.endDate || undefined,
+/**
+ * Edit a season. Changing innings per game also updates the season's games
+ * that haven't started, unless applyToScheduled is false; games already
+ * played or in progress keep what they had.
+ */
+export function updateSeason(
+  id: Id,
+  input: SeasonInput,
+  opts: { applyToScheduled?: boolean } = {},
+): Season | undefined {
+  return transact(() => {
+    const before = getRecord('seasons', id);
+    const innings = validInnings(input.inningsPerGame) ? input.inningsPerGame : before?.inningsPerGame;
+    const s = update('seasons', id, {
+      name: input.name.trim(),
+      startDate: input.startDate || undefined,
+      endDate: input.endDate || undefined,
+      inningsPerGame: innings,
+    });
+    const oldInnings = before?.inningsPerGame ?? DEFAULT_INNINGS;
+    if (s && innings && innings !== oldInnings && opts.applyToScheduled !== false) {
+      for (const g of getTable('games')) {
+        if (g.seasonId === id && g.status === 'scheduled' && g.inningsScheduled === oldInnings) {
+          update('games', g.id, { inningsScheduled: innings });
+        }
+      }
+    }
+    return s;
   });
 }
 
@@ -274,7 +312,8 @@ export interface GameInput {
   time?: string;
   homeAway: HomeAway;
   location?: string;
-  inningsScheduled: number;
+  /** Defaults to the season's innings per game. */
+  inningsScheduled?: number;
   seasonId?: Id;
   notes?: string;
 }
@@ -282,15 +321,16 @@ export interface GameInput {
 /** Put a game on the schedule (no lineups yet; pre-game setup adds them). */
 export function scheduleGame(input: GameInput): Game {
   const us = ensureOurTeam();
+  const seasonId = input.seasonId ?? getSettings().activeSeasonId;
   return create('games', {
     teamId: us.id,
     opponentId: input.opponentId,
-    seasonId: input.seasonId ?? getSettings().activeSeasonId,
+    seasonId,
     date: input.date,
     time: input.time || undefined,
     homeAway: input.homeAway,
     location: input.location?.trim() || undefined,
-    inningsScheduled: input.inningsScheduled,
+    inningsScheduled: validInnings(input.inningsScheduled) ? input.inningsScheduled : inningsForSeason(seasonId),
     status: 'scheduled',
     notes: input.notes?.trim() || undefined,
   });
@@ -336,4 +376,30 @@ export function deleteGame(id: Id): boolean {
     remove('games', id);
   });
   return true;
+}
+
+// First-run setup -------------------------------------------------------------
+
+export interface SetupInput {
+  teamName: string;
+  shortName?: string;
+  season: SeasonInput;
+}
+
+/**
+ * First-run setup, like creating a team in GameChanger: name our team and
+ * create its first season (with innings per game), which becomes active.
+ */
+export function completeSetup(input: SetupInput): Season {
+  return transact(() => {
+    const us = ensureOurTeam();
+    updateTeam(us.id, { name: input.teamName, shortName: input.shortName, notes: us.notes });
+    const season = createSeason(input.season, { copyFromSeasonId: 'all', makeActive: true });
+    updateSettings({ setupDone: true });
+    return season;
+  });
+}
+
+export function skipSetup() {
+  updateSettings({ setupDone: true });
 }

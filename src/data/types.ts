@@ -37,6 +37,8 @@ export interface Season extends BaseRecord {
   /** Our team this season belongs to. */
   teamId: Id;
   isActive: boolean;
+  /** Regulation innings per game this season (e.g. 7 for high school); new games default to it. */
+  inningsPerGame?: number;
 }
 
 export type Bats = 'L' | 'R' | 'S';
@@ -273,6 +275,8 @@ export const TABLE_NAMES: TableName[] = [
 export interface Settings {
   ourTeamId?: Id;
   activeSeasonId?: Id;
+  /** True once first-run team and season setup has been completed or skipped. */
+  setupDone?: boolean;
   pitchTypes: PitchType[];
   /** Live scoreboard per game. */
   scoreboards: Record<Id, Scoreboard>;

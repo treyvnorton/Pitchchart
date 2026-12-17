@@ -156,4 +156,81 @@ const s = StyleSheet.create({
   },
   dateMon: { fontSize: 11, fontWeight: '700', color: palette.loss, letterSpacing: 0.5 },
   dateDay: { fontSize: 18, fontWeight: '700', color: palette.ink },
+  label: { fontSize: 13, fontWeight: '600', color: palette.inkSoft, marginBottom: 6 },
+  hint: { fontSize: 12, color: palette.inkSoft, marginTop: 6 },
+  inn: {
+    minWidth: 44,
+    paddingVertical: 8,
+    borderRadius: 10,
+    borderWidth: 1,
+    borderColor: palette.line,
+    backgroundColor: palette.card,
+    alignItems: 'center',
+  },
+  innOn: { backgroundColor: palette.accent, borderColor: palette.accent },
+  innText: { fontSize: 16, fontWeight: '700', color: palette.ink },
+  stepper: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    borderRadius: 10,
+    borderWidth: 1,
+    borderColor: palette.line,
+    backgroundColor: palette.card,
+    marginLeft: 6,
+  },
+  stepBtn: { paddingHorizontal: 14, paddingVertical: 8 },
+  stepText: { fontSize: 18, fontWeight: '700', color: palette.accent },
+  stepVal: { minWidth: 28, textAlign: 'center', fontSize: 16, fontWeight: '700', color: palette.ink },
 });
+
+const COMMON_INNINGS = [5, 6, 7, 9];
+
+/**
+ * Innings per game: quick picks for the common lengths, and − / + for
+ * anything else (1 to 15).
+ */
+export function InningsInput({
+  label,
+  value,
+  onChange,
+  hint,
+}: {
+  label: string;
+  value: number;
+  onChange: (n: number) => void;
+  hint?: string;
+}) {
+  return (
+    <View style={{ marginBottom: 14 }}>
+      <Text style={s.label}>{label}</Text>
+      <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
+        {COMMON_INNINGS.map((n) => {
+          const on = n === value;
+          return (
+            <Pressable
+              key={n}
+              accessibilityRole="button"
+              accessibilityState={{ selected: on }}
+              onPress={() => onChange(n)}
+              style={[s.inn, on && s.innOn]}
+              testID={`innings-${n}`}>
+              <Text style={[s.innText, on && { color: '#fff' }]}>{n}</Text>
+            </Pressable>
+          );
+        })}
+        <View style={s.stepper}>
+          <Pressable accessibilityLabel="Fewer innings" onPress={() => onChange(Math.max(1, value - 1))} style={s.stepBtn}>
+            <Text style={s.stepText}>−</Text>
+          </Pressable>
+          <Text style={s.stepVal} testID="innings-value">
+            {value}
+          </Text>
+          <Pressable accessibilityLabel="More innings" onPress={() => onChange(Math.min(15, value + 1))} style={s.stepBtn}>
+            <Text style={s.stepText}>+</Text>
+          </Pressable>
+        </View>
+      </View>
+      {hint ? <Text style={s.hint}>{hint}</Text> : null}
+    </View>
+  );
+}

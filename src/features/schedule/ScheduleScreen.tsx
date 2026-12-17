@@ -3,7 +3,7 @@
  * Live games first, then upcoming, then past games still missing a result,
  * then results newest first. Record at the top.
  */
-import { router } from 'expo-router';
+import { Redirect, router } from 'expo-router';
 import { useMemo, useState } from 'react';
 import { View } from 'react-native';
 
@@ -22,7 +22,7 @@ export function ScheduleScreen() {
   const [picked, setPicked] = useState<Id | null | undefined>(undefined);
   const seasonId = picked === undefined ? (active?.id ?? null) : picked;
   const games = useTable('games');
-  const { scoreboards } = useSettings();
+  const { scoreboards, setupDone } = useSettings();
   const teams = useTeamsById();
   const scoreOf = (g: Game) => scoreFrom(scoreboards, g);
 
@@ -34,6 +34,9 @@ export function ScheduleScreen() {
   const record = computeRecord(shown, scoreOf);
   const st = streak(shown, scoreOf);
   const seasonName = (id?: Id) => seasons.find((s) => s.id === id)?.name;
+
+  // First launch: set up the team and its first season (with innings per game).
+  if (!setupDone && seasons.length === 0 && games.length === 0) return <Redirect href="/setup" />;
 
   const list = (title: string, data: Game[]) =>
     data.length ? (
@@ -88,7 +91,7 @@ export function ScheduleScreen() {
             title="No games yet"
             body={
               seasons.length === 0
-                ? 'Start by adding a season in Settings, then schedule your first game.'
+                ? 'Start by adding a season (with innings per game) in Settings, then schedule your first game.'
                 : 'Schedule a game to set lineups and chart it.'
             }
           />

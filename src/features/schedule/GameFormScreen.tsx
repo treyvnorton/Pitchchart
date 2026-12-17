@@ -11,12 +11,17 @@ import type { HomeAway, Id } from '@/data/types';
 import { confirm, notify } from '@/features/common/confirm';
 import { isISODate, normalizeTime, todayISO } from '@/features/common/format';
 import { Button, ButtonRow, Card, Field, ListRow, Screen, Segmented, palette, styles as ui } from '@/features/common/ui';
-import { canDeleteGame, createOpponent, deleteGame, scheduleGame, updateGame } from '@/features/teams/actions';
-import { SeasonPicker } from '@/features/teams/components';
+import {
+  DEFAULT_INNINGS,
+  canDeleteGame,
+  createOpponent,
+  deleteGame,
+  scheduleGame,
+  updateGame,
+} from '@/features/teams/actions';
+import { InningsInput, SeasonPicker } from '@/features/teams/components';
 import { useActiveSeason, useOpponents, useSeasons } from '@/features/teams/hooks';
 import { seasonForDate } from './logic';
-
-const INNINGS = ['5', '6', '7', '9'] as const;
 
 function to12h(hhmm?: string) {
   if (!hhmm) return '';
@@ -45,11 +50,19 @@ export function GameFormScreen({
   const [time, setTime] = useState(to12h(existing?.time));
   const [homeAway, setHomeAway] = useState<HomeAway>(existing?.homeAway ?? 'home');
   const [location, setLocation] = useState(existing?.location ?? '');
-  const [innings, setInnings] = useState(String(existing?.inningsScheduled ?? 7));
+  
   const [seasonId, setSeasonId] = useState<Id | null>(
     existing?.seasonId ?? seasonParam ?? active?.id ?? null,
   );
   const [seasonTouched, setSeasonTouched] = useState(!!existing || !!seasonParam);
+  const seasonInnings = (id: Id | null) => seasons.find((s) => s.id === id)?.inningsPerGame ?? DEFAULT_INNINGS;
+  const [innings, setInnings] = useState<number>(existing?.inningsScheduled ?? seasonInnings(seasonId));
+  // Innings follow the season until the coach changes them for this game.
+  const [inningsTouched, setInningsTouched] = useState(!!existing);
+  const pickSeason = (id: Id | null) => {
+    setSeasonId(id);
+    if (!inningsTouched) setInnings(seasonInnings(id));
+  };
   const [notes, setNotes] = useState(existing?.notes ?? '');
   const [addingNew, setAddingNew] = useState(opponents.length === 0);
 
@@ -64,7 +77,7 @@ export function GameFormScreen({
     // Follow the date into the matching season unless the coach picked one.
     if (!seasonTouched && isISODate(v)) {
       const s = seasonForDate(seasons, v);
-      if (s) setSeasonId(s.id);
+      if (s) pickSeason(s.id);
     }
   };
 
@@ -72,8 +85,6 @@ export function GameFormScreen({
     if (!isISODate(date)) return notify('Check the date', 'Use the format YYYY-MM-DD, for example 2027-03-14.');
     const t = normalizeTime(time);
     if (t === null) return notify('Check the time', 'Use a time like 4:30 PM, or leave it blank.');
-    const inningsNum = parseInt(innings, 10);
-    if (!(inningsNum >= 1 && inningsNum <= 15)) return notify('Check innings', 'Pick the scheduled innings.');
     let oppId = opponentId;
     if (addingNew) {
       if (!newOpp.trim()) return notify('Opponent needed', 'Type the opponent name.');
@@ -87,7 +98,7 @@ export function GameFormScreen({
       time: t || undefined,
       homeAway,
       location,
-      inningsScheduled: inningsNum,
+      inningsScheduled: innings,
       seasonId: seasonId ?? undefined,
       notes,
     };
@@ -155,11 +166,18 @@ export function GameFormScreen({
       <Field label="Date" value={date} onChangeText={onDate} placeholder="YYYY-MM-DD" hint="YYYY-MM-DD" />
       <Field label="Start time (optional)" value={time} onChangeText={setTime} placeholder="4:30 PM" />
       <Field label="Location (optional)" value={location} onChangeText={setLocation} placeholder="Field name" />
-      <Segmented
+      <InningsInput
         label="Innings"
-        value={(INNINGS as readonly string[]).includes(innings) ? innings : '7'}
-        onChange={setInnings}
-        options={INNINGS.map((n) => ({ value: n, label: n }))}
+        value={innings}
+        onChange={(n) => {
+          setInningsTouched(true);
+          setInnings(n);
+        }}
+        hint={
+          innings === seasonInnings(seasonId)
+            ? 'From the season setting.'
+            : `The season is set to ${seasonInnings(seasonId)}; this game is different.`
+        }
       />
       {seasons.length ? (
         <>
@@ -170,7 +188,7 @@ export function GameFormScreen({
             allowAll={false}
             onChange={(id) => {
               setSeasonTouched(true);
-              setSeasonId(id);
+              pickSeason(id);
             }}
           />
         </>

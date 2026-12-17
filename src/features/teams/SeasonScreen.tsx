@@ -9,7 +9,7 @@ import { formatLongDate } from '@/features/common/format';
 import { Badge, Button, ButtonRow, Card, EmptyState, Screen, SectionHeader, StatTiles, Title } from '@/features/common/ui';
 import { rosterRows } from '@/features/roster/logic';
 import { computeRecord, formatRecord, sortGames, streak } from '@/features/schedule/logic';
-import { setActiveSeason } from './actions';
+import { DEFAULT_INNINGS, setActiveSeason } from './actions';
 import { GameRow, PlayerRow } from './components';
 import { scoreFrom, useActiveSeason, useTeamsById } from './hooks';
 
@@ -56,6 +56,7 @@ export function SeasonScreen({ seasonId }: { seasonId: Id }) {
           { label: 'Record', value: formatRecord(rec) },
           { label: 'Games', value: seasonGames.length },
           { label: 'Players', value: roster.length },
+          { label: 'Innings/game', value: season.inningsPerGame ?? DEFAULT_INNINGS },
           { label: 'Streak', value: streak(seasonGames, scoreOf) || '–' },
         ]}
       />
