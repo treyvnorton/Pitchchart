@@ -1,5 +1,5 @@
-import { Placeholder } from '@/components/placeholder';
+import { SettingsScreen } from '@/features/teams/SettingsScreen';
 
-export default function SettingsScreen() {
-  return <Placeholder title="Settings" />;
+export default function SettingsTab() {
+  return <SettingsScreen />;
 }

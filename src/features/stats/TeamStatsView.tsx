@@ -44,7 +44,7 @@ export function TeamStatsView({ teamId, header }: { teamId: string; header?: Rea
       .sort((a, b) => b.date.localeCompare(a.date));
   }, [d, teamId, filters.seasonIds]);
 
-  const openPlayer = (id: string) => router.push(`/stats/player/${id}`);
+  const openPlayer = (id: string) => router.push(`/player/${id}`);
 
   return (
     <View>

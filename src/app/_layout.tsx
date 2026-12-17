@@ -1,16 +1,26 @@
 import { Stack } from 'expo-router';
 import { useEffect } from 'react';
-import { ActivityIndicator, View } from 'react-native';
+import { ActivityIndicator, AppState, Platform, View } from 'react-native';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 
 import { ensureOurTeam } from '@/data/repo';
-import { loadStore, useStoreLoaded } from '@/data/store';
+import { flush, loadStore, useStoreLoaded } from '@/data/store';
 
 export default function RootLayout() {
   const loaded = useStoreLoaded();
   useEffect(() => {
     loadStore().then(() => ensureOurTeam());
+    // Save pending writes right away when the app goes to the background or the page closes.
+    const sub = AppState.addEventListener('change', (s) => {
+      if (s !== 'active') void flush();
+    });
+    const onUnload = () => void flush();
+    if (Platform.OS === 'web' && typeof window !== 'undefined') window.addEventListener('pagehide', onUnload);
+    return () => {
+      sub.remove();
+      if (Platform.OS === 'web' && typeof window !== 'undefined') window.removeEventListener('pagehide', onUnload);
+    };
   }, []);
 
   return (

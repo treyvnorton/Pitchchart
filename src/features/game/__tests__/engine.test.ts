@@ -80,7 +80,7 @@ describe('recordPitch', () => {
 
   it('hit by pitch ends the at-bat', () => {
     throwPitches(['B', 'HB']);
-    expect(findPA(game.id, key)!.result).toBe('HBP');
+    expect(findPA(game.id, key)!).toMatchObject({ result: 'HBP', endBalls: 1, endStrikes: 0 });
   });
 
   it('retapping the last ball can add hit by pitch', () => {

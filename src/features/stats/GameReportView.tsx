@@ -77,7 +77,7 @@ export function GameReportView({ gameId }: { gameId: string }) {
         label={(r) => playerName(r.player)}
         labelTitle="Pitcher"
         labelWidth={130}
-        onPressRow={(r) => router.push(`/stats/player/${r.player.id}`)}
+        onPressRow={(r) => router.push(`/player/${r.player.id}`)}
         columns={[
           { key: 'P', title: 'P', width: 40, render: (r) => r.line.pitches },
           { key: 'S', title: 'Str', width: 40, render: (r) => r.line.strikes },
@@ -94,7 +94,7 @@ export function GameReportView({ gameId }: { gameId: string }) {
         label={(r) => (r.b ? `${r.b.lineupSpot}. ${playerName(r.b.player)}` : 'Team')}
         labelTitle="Batter"
         labelWidth={150}
-        onPressRow={(r) => r.b && router.push(`/stats/player/${r.b.player.id}`)}
+        onPressRow={(r) => r.b && router.push(`/player/${r.b.player.id}`)}
         columns={battingCols((r: { b?: (typeof side.batters)[number] }) => (r.b ? r.b.line : side.totals), { compact: true })}
       />
 

@@ -1,0 +1,339 @@
+/**
+ * Write actions for teams, seasons, players, roster entries and scheduled
+ * games. Screens call these instead of touching the store directly, so the
+ * rules from the spec live in one place:
+ *
+ * - A player is one record for their whole time with a team; each season only
+ *   adds a roster entry (with that season's number).
+ * - Starting a new season copies the active roster forward.
+ * - Nothing that has charted pitches is deleted; players are deactivated and
+ *   games keep their data.
+ */
+import { create, ensureOurTeam, getScoreboard, setScoreboard, update } from '@/data/repo';
+import { getRecord, getSettings, getTable, remove, transact, updateSettings } from '@/data/store';
+import type {
+  Bats,
+  Game,
+  GameStatus,
+  HomeAway,
+  Id,
+  Player,
+  Position,
+  Season,
+  Team,
+  Throws,
+} from '@/data/types';
+import { carryForwardEntries } from '@/features/roster/logic';
+
+// Teams -----------------------------------------------------------------------
+
+export interface TeamInput {
+  name: string;
+  shortName?: string;
+  notes?: string;
+}
+
+export function defaultShortName(name: string): string {
+  const words = name.trim().split(/\s+/).filter(Boolean);
+  if (words.length >= 2) return words.map((w) => w[0]).join('').slice(0, 4).toUpperCase();
+  return name.trim().slice(0, 3).toUpperCase();
+}
+
+export function createOpponent(input: TeamInput): Team {
+  return create('teams', {
+    name: input.name.trim(),
+    shortName: input.shortName?.trim() || defaultShortName(input.name),
+    isOurs: false,
+    notes: input.notes?.trim() || undefined,
+  });
+}
+
+export function updateTeam(id: Id, input: TeamInput): Team | undefined {
+  return update('teams', id, {
+    name: input.name.trim(),
+    shortName: input.shortName?.trim() || defaultShortName(input.name),
+    notes: input.notes?.trim() || undefined,
+  });
+}
+
+/** An opponent can be deleted only if no game has been scheduled against it. */
+export function canDeleteOpponent(id: Id): boolean {
+  const t = getRecord('teams', id);
+  if (!t || t.isOurs) return false;
+  return !getTable('games').some((g) => g.opponentId === id);
+}
+
+export function deleteOpponent(id: Id): boolean {
+  if (!canDeleteOpponent(id)) return false;
+  transact(() => {
+    const playerIds = getTable('players').filter((p) => p.teamId === id).map((p) => p.id);
+    remove('rosterEntries', getTable('rosterEntries').filter((e) => e.teamId === id).map((e) => e.id));
+    remove('players', playerIds);
+    remove('teams', id);
+  });
+  return true;
+}
+
+// Seasons ---------------------------------------------------------------------
+
+export interface SeasonInput {
+  name: string;
+  startDate?: string;
+  endDate?: string;
+}
+
+export function seasonsForOurTeam(): Season[] {
+  const us = ensureOurTeam();
+  return getTable('seasons')
+    .filter((s) => s.teamId === us.id)
+    .sort((a, b) => (b.startDate ?? b.createdAt).localeCompare(a.startDate ?? a.createdAt));
+}
+
+/** Make a season the active one (new games and roster adds go to it). */
+export function setActiveSeason(id: Id) {
+  transact(() => {
+    for (const s of getTable('seasons')) {
+      if (s.isActive !== (s.id === id)) update('seasons', s.id, { isActive: s.id === id });
+    }
+    updateSettings({ activeSeasonId: id });
+  });
+}
+
+/**
+ * Create a season for our team. With copyFromSeasonId, every active player
+ * on that season's roster is carried forward with the same number; with
+ * copyFromSeasonId === 'all', every active player is. The new season becomes
+ * active when makeActive is set (default when it is the first season).
+ */
+export function createSeason(
+  input: SeasonInput,
+  opts: { copyFromSeasonId?: Id | 'all' | null; makeActive?: boolean } = {},
+): Season {
+  return transact(() => {
+    const us = ensureOurTeam();
+    const isFirst = !getTable('seasons').some((s) => s.teamId === us.id);
+    const season = create('seasons', {
+      name: input.name.trim(),
+      startDate: input.startDate || undefined,
+      endDate: input.endDate || undefined,
+      teamId: us.id,
+      isActive: false,
+    });
+    if (opts.copyFromSeasonId) {
+      const entries = carryForwardEntries(
+        getTable('players'),
+        getTable('rosterEntries'),
+        us.id,
+        opts.copyFromSeasonId === 'all' ? null : opts.copyFromSeasonId,
+        season.id,
+      );
+      for (const e of entries) create('rosterEntries', e);
+    }
+    if (opts.makeActive ?? isFirst) setActiveSeason(season.id);
+    return getRecord('seasons', season.id)!;
+  });
+}
+
+export function updateSeason(id: Id, input: SeasonInput): Season | undefined {
+  return update('seasons', id, {
+    name: input.name.trim(),
+    startDate: input.startDate || undefined,
+    endDate: input.endDate || undefined,
+  });
+}
+
+/** A season can be deleted only while it has no games. Roster entries go with it. */
+export function canDeleteSeason(id: Id): boolean {
+  return !getTable('games').some((g) => g.seasonId === id);
+}
+
+export function deleteSeason(id: Id): boolean {
+  if (!canDeleteSeason(id)) return false;
+  transact(() => {
+    remove('rosterEntries', getTable('rosterEntries').filter((e) => e.seasonId === id).map((e) => e.id));
+    remove('seasons', id);
+    if (getSettings().activeSeasonId === id) {
+      const next = seasonsForOurTeam()[0];
+      if (next) setActiveSeason(next.id);
+      else updateSettings({ activeSeasonId: undefined });
+    }
+  });
+  return true;
+}
+
+/** Suggested name for the next season, e.g. "Spring 2027". */
+export function suggestSeasonName(date = new Date()): string {
+  const m = date.getMonth();
+  const y = date.getFullYear();
+  if (m >= 9) return `Spring ${y + 1}`;
+  if (m <= 4) return `Spring ${y}`;
+  return m <= 7 ? `Summer ${y}` : `Fall ${y}`;
+}
+
+// Players ---------------------------------------------------------------------
+
+export interface PlayerInput {
+  firstName: string;
+  lastName: string;
+  number?: string;
+  bats?: Bats;
+  throws?: Throws;
+  positions: Position[];
+  notes?: string;
+}
+
+function clean(input: PlayerInput) {
+  return {
+    firstName: input.firstName.trim(),
+    lastName: input.lastName.trim(),
+    number: input.number?.trim() || undefined,
+    bats: input.bats,
+    throws: input.throws,
+    positions: input.positions,
+    notes: input.notes?.trim() || undefined,
+  };
+}
+
+/**
+ * Add a player to a team, and to a season's roster when seasonId is given.
+ * For our team the season defaults to the active season.
+ */
+export function addPlayer(teamId: Id, input: PlayerInput, seasonId?: Id | null): Player {
+  return transact(() => {
+    const team = getRecord('teams', teamId);
+    const season = seasonId === undefined && team?.isOurs ? getSettings().activeSeasonId : seasonId;
+    const player = create('players', { teamId, ...clean(input), active: true });
+    if (season) addToSeason(player.id, season, player.number);
+    return player;
+  });
+}
+
+/**
+ * Edit a player. The number edited is the default number; when seasonId is
+ * given, that season's roster entry gets the same number.
+ */
+export function updatePlayer(id: Id, input: PlayerInput, seasonId?: Id | null): Player | undefined {
+  return transact(() => {
+    const p = update('players', id, clean(input));
+    if (p && seasonId) {
+      const e = getTable('rosterEntries').find((r) => r.playerId === id && r.seasonId === seasonId);
+      if (e) update('rosterEntries', e.id, { number: p.number });
+    }
+    return p;
+  });
+}
+
+export function setPlayerActive(id: Id, active: boolean) {
+  update('players', id, { active });
+}
+
+export function addToSeason(playerId: Id, seasonId: Id, number?: string) {
+  const p = getRecord('players', playerId);
+  if (!p) return;
+  const exists = getTable('rosterEntries').some((e) => e.playerId === playerId && e.seasonId === seasonId);
+  if (exists) return;
+  create('rosterEntries', { teamId: p.teamId, seasonId, playerId, number: number ?? p.number });
+}
+
+export function removeFromSeason(playerId: Id, seasonId: Id) {
+  remove(
+    'rosterEntries',
+    getTable('rosterEntries')
+      .filter((e) => e.playerId === playerId && e.seasonId === seasonId)
+      .map((e) => e.id),
+  );
+}
+
+/** True if the player appears in any charted game (lineup, pitching or pitches). */
+export function playerHasGameData(id: Id): boolean {
+  return (
+    getTable('lineupSlots').some((s) => s.playerId === id) ||
+    getTable('pitchingAppearances').some((a) => a.pitcherId === id) ||
+    getTable('plateAppearances').some((pa) => pa.batterId === id || pa.pitcherId === id)
+  );
+}
+
+/** Delete a player only if they never appeared in a game; otherwise deactivate. */
+export function deleteOrDeactivatePlayer(id: Id): 'deleted' | 'deactivated' {
+  if (playerHasGameData(id)) {
+    setPlayerActive(id, false);
+    return 'deactivated';
+  }
+  transact(() => {
+    remove('rosterEntries', getTable('rosterEntries').filter((e) => e.playerId === id).map((e) => e.id));
+    remove('players', id);
+  });
+  return 'deleted';
+}
+
+// Games -----------------------------------------------------------------------
+
+export interface GameInput {
+  opponentId: Id;
+  date: string;
+  time?: string;
+  homeAway: HomeAway;
+  location?: string;
+  inningsScheduled: number;
+  seasonId?: Id;
+  notes?: string;
+}
+
+/** Put a game on the schedule (no lineups yet; pre-game setup adds them). */
+export function scheduleGame(input: GameInput): Game {
+  const us = ensureOurTeam();
+  return create('games', {
+    teamId: us.id,
+    opponentId: input.opponentId,
+    seasonId: input.seasonId ?? getSettings().activeSeasonId,
+    date: input.date,
+    time: input.time || undefined,
+    homeAway: input.homeAway,
+    location: input.location?.trim() || undefined,
+    inningsScheduled: input.inningsScheduled,
+    status: 'scheduled',
+    notes: input.notes?.trim() || undefined,
+  });
+}
+
+export function updateGame(id: Id, input: Partial<GameInput>): Game | undefined {
+  const patch: Partial<Game> = { ...input };
+  if ('time' in input) patch.time = input.time || undefined;
+  if ('location' in input) patch.location = input.location?.trim() || undefined;
+  if ('notes' in input) patch.notes = input.notes?.trim() || undefined;
+  return update('games', id, patch);
+}
+
+export function setGameStatus(id: Id, status: GameStatus) {
+  update('games', id, { status });
+}
+
+/** Final score, taken from the hand-set scoreboard. */
+export function setFinalScore(gameId: Id, ourRuns: number, theirRuns: number) {
+  setScoreboard({ ...getScoreboard(gameId), ourRuns, theirRuns });
+}
+
+export function gameHasChartData(id: Id): boolean {
+  return getTable('plateAppearances').some((pa) => pa.gameId === id);
+}
+
+/** Only games with nothing charted can be deleted (spec: nothing final is deleted). */
+export function canDeleteGame(id: Id): boolean {
+  const g = getRecord('games', id);
+  return !!g && g.status !== 'final' && !gameHasChartData(id);
+}
+
+export function deleteGame(id: Id): boolean {
+  if (!canDeleteGame(id)) return false;
+  transact(() => {
+    remove('lineupSlots', getTable('lineupSlots').filter((s) => s.gameId === id).map((s) => s.id));
+    remove(
+      'pitchingAppearances',
+      getTable('pitchingAppearances').filter((a) => a.gameId === id).map((a) => a.id),
+    );
+    const { [id]: _drop, ...rest } = getSettings().scoreboards;
+    updateSettings({ scoreboards: rest });
+    remove('games', id);
+  });
+  return true;
+}

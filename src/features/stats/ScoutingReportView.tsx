@@ -49,7 +49,7 @@ export function ScoutingReportView({ opponentId }: { opponentId: string }) {
             const types = h.byPitchType.filter((t) => t.counts.swings > 0);
             return (
               <View key={h.player.id} style={st.card}>
-                <Pressable onPress={() => router.push(`/stats/player/${h.player.id}`)}>
+                <Pressable onPress={() => router.push(`/player/${h.player.id}`)}>
                   <Text style={st.name}>
                     {h.player.number ? `#${h.player.number} ` : ''}
                     {playerName(h.player)} <Text style={st.hand}>{h.player.bats ?? '?'}/{h.player.throws ?? '?'}</Text>
@@ -90,7 +90,7 @@ export function ScoutingReportView({ opponentId }: { opponentId: string }) {
       ) : (
         rep.pitchers.map((p) => (
           <View key={p.player.id} style={st.pitcher}>
-            <Pressable onPress={() => router.push(`/stats/player/${p.player.id}`)} style={{ paddingHorizontal: 16 }}>
+            <Pressable onPress={() => router.push(`/player/${p.player.id}`)} style={{ paddingHorizontal: 16 }}>
               <Text style={st.name}>
                 {p.player.number ? `#${p.player.number} ` : ''}
                 {playerName(p.player)} <Text style={st.hand}>{p.player.throws ?? '?'}HP</Text>
