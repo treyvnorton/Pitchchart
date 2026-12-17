@@ -63,6 +63,7 @@ import {
   StrikeResultPopup,
   type NewPlayerInput,
 } from './popups';
+import { HitterSprayPopup } from './HitterSprayPopup';
 import { PitcherIndicator, ScoreboardCorner } from './Scoreboard';
 import { labelAt, SHEET_H, SHEET_W, squareAt } from './sheet/geometry';
 import { PaperSheet } from './sheet/PaperSheet';
@@ -80,7 +81,8 @@ type PopupState =
   | { kind: 'batter'; spot: number }
   | { kind: 'menu' }
   | { kind: 'endGame' }
-  | { kind: 'gameOver' };
+  | { kind: 'gameOver' }
+  | { kind: 'spray' };
 
 const tick = () => {
   if (Platform.OS !== 'web') void Haptics.selectionAsync();
@@ -398,6 +400,7 @@ export function GameChartScreen({ gameId }: { gameId: string }) {
               sq={sq}
               priors={priors}
               currentPitcherId={view.pitcher?.id}
+              onSpray={() => setPopup({ kind: 'spray' })}
               pendingLine={drawingLine ?? pendingLine}
               onBallBox={() => setPopup({ kind: 'pitchType', pitchKind: 'ball' })}
               onStrikeBox={() => setPopup({ kind: 'pitchType', pitchKind: 'strike' })}
@@ -608,6 +611,9 @@ export function GameChartScreen({ gameId }: { gameId: string }) {
             saveAndExit();
           }}
         />
+      ) : null}
+      {popup?.kind === 'spray' && row.player ? (
+        <HitterSprayPopup batter={row.player} gameId={game.id} pitcher={view.pitcher} onClose={() => setPopup(undefined)} />
       ) : null}
       {popup?.kind === 'gameOver' ? (
         <Popup

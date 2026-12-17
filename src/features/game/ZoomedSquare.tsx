@@ -13,6 +13,7 @@ import { playerName } from '@/data/repo';
 import type { FieldPoint, Pitch } from '@/data/types';
 import { BattedBallLine, FieldDiagram } from './sheet/FieldDiagram';
 import { clampFieldPoint, toField } from './sheet/geometry';
+import { SprayButton } from './HitterSprayPopup';
 import { PriorAtBats } from './PriorAtBats';
 import { ResultMark } from './sheet/PaperSheet';
 import type { RowView, SquareView } from './sheetView';
@@ -26,6 +27,7 @@ export interface ZoomedSquareProps {
   /** This batter's earlier at-bats in the game. */
   priors?: SquareView[];
   currentPitcherId?: string;
+  onSpray?: () => void;
   /** Field line being drawn / waiting for its type. */
   pendingLine?: FieldPoint;
   onBallBox: () => void;
@@ -251,6 +253,7 @@ export function ZoomedSquare(props: ZoomedSquareProps) {
         </Pressable>
       ) : null}
       <PriorAtBats priors={props.priors ?? []} currentPitcherId={props.currentPitcherId} />
+      {props.onSpray && row.player ? <SprayButton onPress={props.onSpray} /> : null}
     </View>
   );
 
