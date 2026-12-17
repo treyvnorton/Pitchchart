@@ -8,7 +8,7 @@ import { StyleSheet, Text, View } from 'react-native';
 
 import { Paper } from '@/constants/theme';
 import { PA_RESULT_SHORT } from '@/data/pitchTypes';
-import type { PAResult } from '@/data/types';
+import type { PAResult, Pitch } from '@/data/types';
 import type { SquareView } from './sheetView';
 
 /** Results that count as a win for the hitter (reached safely with credit). */
@@ -21,6 +21,14 @@ export function hitterWon(result: PAResult): boolean {
 /** Pitcher who finished an at-bat. */
 function pitcherOf(sq: SquareView): string | undefined {
   return sq.pa?.pitcherId ?? sq.pitches[sq.pitches.length - 1]?.pitcherId;
+}
+
+const isBall = (p: Pitch) => p.result === 'B' || p.result === 'HB';
+
+/** Inning label, e.g. 1st, 2nd, 3rd, 4th. */
+function ordinal(n: number): string {
+  const s = n % 100 >= 11 && n % 100 <= 13 ? 'th' : ['th', 'st', 'nd', 'rd'][n % 10] ?? 'th';
+  return `${n}${s}`;
 }
 
 const GREEN = '#1e8e3e';
@@ -38,7 +46,9 @@ export function PriorAtBats({
   if (done.length === 0) return null;
   return (
     <View style={styles.box} accessibilityLabel="Earlier at-bats this game">
-      <Text style={styles.label}>EARLIER AT-BATS</Text>
+      <Text style={styles.label}>
+        EARLIER AT-BATS · <Text style={styles.legendStrike}>STRIKE</Text> · <Text style={styles.legendBall}>BALL</Text>
+      </Text>
       {done.map((sq, idx) => {
         const pa = sq.pa!;
         const prev = done[idx - 1];
@@ -53,14 +63,14 @@ export function PriorAtBats({
           <View key={pa.id}>
             {newPitcher ? <View style={styles.dash} accessibilityLabel="New pitcher" /> : null}
             <View style={styles.line}>
-            <Text style={styles.inn}>{pa.inning}</Text>
+            <Text style={styles.inn}>{ordinal(pa.inning)}</Text>
             {sq.pitches.map((p, i) =>
               i === last ? (
                 <View key={p.id} style={[styles.ring, { borderColor: ring }]}>
-                  <Text style={styles.pitch}>{p.type}</Text>
+                  <Text style={[styles.pitch, isBall(p) ? styles.ball : null]}>{p.type}</Text>
                 </View>
               ) : (
-                <Text key={p.id} style={[styles.pitch, p.result === 'B' || p.result === 'HB' ? styles.ball : null]}>
+                <Text key={p.id} style={[styles.pitch, isBall(p) ? styles.ball : null]}>
                   {p.type}
                 </Text>
               ),
@@ -84,9 +94,11 @@ const styles = StyleSheet.create({
   box: { flex: 1, minWidth: 150, gap: 2, alignSelf: 'center' },
   label: { fontSize: 9, fontWeight: '800', color: Paper.label, letterSpacing: 0.5 },
   line: { flexDirection: 'row', alignItems: 'center', flexWrap: 'wrap', gap: 4 },
-  inn: { fontSize: 10, color: '#888', width: 14 },
+  inn: { fontSize: 10, color: '#888', width: 26 },
   pitch: { fontSize: 13, fontWeight: '700', color: Paper.pen },
-  ball: { color: '#6d87b8' },
+  ball: { color: '#9db0d3', fontWeight: '500' },
+  legendStrike: { color: Paper.pen },
+  legendBall: { color: '#9db0d3' },
   ring: { borderWidth: 2, borderRadius: 12, paddingHorizontal: 4, paddingVertical: 0 },
   dash: { borderTopWidth: 1, borderStyle: 'dashed', borderColor: '#888', marginVertical: 3 },
   result: { fontSize: 13, fontWeight: '800', marginLeft: 2 },
