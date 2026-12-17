@@ -10,7 +10,7 @@ export default function ScoutingReportScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
   const access = useAccess();
   return (
-    <ScrollView style={{ flex: 1, backgroundColor: Colors.light.background }}>
+    <ScrollView contentInsetAdjustmentBehavior="automatic" style={{ flex: 1, backgroundColor: Colors.light.background }}>
       <Stack.Screen options={{ title: 'Scouting report' }} />
       {access.scouting ? <ScoutingReportView opponentId={id} /> : <Empty text={`Scouting reports are hidden. ${access.hiddenNote}`} />}
     </ScrollView>

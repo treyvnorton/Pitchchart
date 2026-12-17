@@ -133,6 +133,7 @@ export function MembersScreen() {
 
   return (
     <ScrollView
+      contentInsetAdjustmentBehavior="automatic"
       style={ui.screenBg}
       contentContainerStyle={ui.screenContent}
       refreshControl={<RefreshControl refreshing={loading} onRefresh={() => void load()} />}>
