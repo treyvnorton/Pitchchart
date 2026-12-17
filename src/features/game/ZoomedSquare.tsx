@@ -13,6 +13,8 @@ import { playerName } from '@/data/repo';
 import type { FieldPoint, Pitch } from '@/data/types';
 import { BattedBallLine, FieldDiagram } from './sheet/FieldDiagram';
 import { clampFieldPoint, toField } from './sheet/geometry';
+import { SprayButton } from './HitterSprayPopup';
+import { PriorAtBats } from './PriorAtBats';
 import { ResultMark } from './sheet/PaperSheet';
 import type { RowView, SquareView } from './sheetView';
 
@@ -22,6 +24,10 @@ export interface ZoomedSquareProps {
   row: RowView;
   column: number;
   sq: SquareView;
+  /** This batter's earlier at-bats in the game. */
+  priors?: SquareView[];
+  currentPitcherId?: string;
+  onSpray?: () => void;
   /** Field line being drawn / waiting for its type. */
   pendingLine?: FieldPoint;
   onBallBox: () => void;
@@ -42,6 +48,8 @@ export function ZoomedSquare(props: ZoomedSquareProps) {
   const { width, height, row, column, sq, pendingLine } = props;
   const pa = sq.pa;
   const landscape = width > height * 1.15;
+  // Short portrait screens (phones): tighten the header so the whole square fits.
+  const compact = !landscape && height < 760;
   const closed = !!pa?.result;
   const awaiting = sq.awaitingInPlay;
   const needLine = awaiting && !pa?.hitLocation && !pendingLine;
@@ -72,7 +80,7 @@ export function ZoomedSquare(props: ZoomedSquareProps) {
 
   const field = (
     <View
-      style={styles.fieldWrap}
+      style={[styles.fieldWrap, !landscape && styles.fieldWrapPortrait]}
       onLayout={(e) => (fieldBox.current = { w: e.nativeEvent.layout.width, h: e.nativeEvent.layout.height })}
       onStartShouldSetResponder={() => needLine}
       onMoveShouldSetResponder={() => needLine}
@@ -112,11 +120,11 @@ export function ZoomedSquare(props: ZoomedSquareProps) {
   );
 
   const header = (
-    <View style={styles.headerRow}>
-      <Text style={styles.spot}>{row.spot}</Text>
+    <View style={[styles.headerRow, compact && styles.headerRowCompact]}>
+      <Text style={[styles.spot, compact && styles.spotCompact]}>{row.spot}</Text>
       <Pressable style={styles.nameBox} onPress={props.onBatterPress} accessibilityLabel="Batter: edit or substitute">
         <Text style={styles.label}>NAME</Text>
-        <Text style={styles.name} numberOfLines={1}>
+        <Text style={[styles.name, compact && styles.nameCompact]} numberOfLines={1}>
           {playerName(player) || 'Tap to set name'}
         </Text>
         <View style={{ flexDirection: 'row', gap: 12, alignItems: 'center' }}>
@@ -258,6 +266,8 @@ export function ZoomedSquare(props: ZoomedSquareProps) {
           <Text style={[styles.actionText, { color: '#fff' }]}>Next batter ↑</Text>
         </Pressable>
       ) : null}
+      <PriorAtBats priors={props.priors ?? []} currentPitcherId={props.currentPitcherId} />
+      {props.onSpray && row.player ? <SprayButton onPress={props.onSpray} /> : null}
     </View>
   );
 
@@ -287,13 +297,15 @@ export function ZoomedSquare(props: ZoomedSquareProps) {
     );
   }
   return (
-    <View style={[styles.paper, { width, height, padding: 12, gap: 10 }]}>
-      {header}
-      {stripView}
-      <View style={{ flex: 1, minHeight: 160 }}>{field}</View>
-      {bottom}
-      {statusLine}
-      {actions}
+    <View style={[styles.paper, { width, height, padding: compact ? 8 : 12, gap: compact ? 6 : 10 }]}>
+      {/* Fixed parts never shrink; only the field gives up space, so the
+          BALL and STRIKE rows are always fully visible. */}
+      <View style={styles.noShrink}>{header}</View>
+      <View style={styles.noShrink}>{stripView}</View>
+      <View style={{ flex: 1, minHeight: 0 }}>{field}</View>
+      <View style={styles.noShrink}>{bottom}</View>
+      {compact ? null : <View style={styles.noShrink}>{statusLine}</View>}
+      <View style={styles.noShrink}>{actions}</View>
     </View>
   );
 }
@@ -324,12 +336,17 @@ const styles = StyleSheet.create({
   countLive: { color: '#999', fontSize: 18 },
   bottomRow: { flexDirection: 'row', gap: 12, alignItems: 'flex-end' },
   smallBox: { height: 42, borderWidth: 1.2, borderColor: Paper.line, alignItems: 'center', justifyContent: 'center', marginTop: 2 },
-  actions: { flexDirection: 'row', gap: 10, flexWrap: 'wrap' },
+  actions: { flexDirection: 'row', gap: 10, flexWrap: 'wrap', alignItems: 'flex-start' },
   actionBtn: { paddingVertical: 10, paddingHorizontal: 16, borderRadius: 8, borderWidth: 1.5, borderColor: Paper.ink },
   nextBtn: { backgroundColor: Colors.light.accent, borderColor: Colors.light.accent },
   actionText: { fontWeight: '800', fontSize: 15, color: Paper.ink },
   status: { color: '#555', fontSize: 13 },
   fieldWrap: { flex: 1, minHeight: 180 },
   fieldHint: { position: 'absolute', top: 6, left: 0, right: 0, alignItems: 'center' },
+  fieldWrapPortrait: { minHeight: 0 },
+  noShrink: { flexShrink: 0 },
+  headerRowCompact: { padding: 6, gap: 10 },
+  spotCompact: { fontSize: 32, width: 34 },
+  nameCompact: { fontSize: 18 },
   fieldHintText: { backgroundColor: Colors.light.accent, color: '#fff', fontWeight: '700', paddingHorizontal: 10, paddingVertical: 5, borderRadius: 12, overflow: 'hidden' },
 });

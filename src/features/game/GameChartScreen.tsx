@@ -14,6 +14,7 @@ import {
   StyleSheet,
   Text,
   TextInput,
+  useWindowDimensions,
   View,
   type GestureResponderEvent,
   type LayoutChangeEvent,
@@ -62,6 +63,7 @@ import {
   StrikeResultPopup,
   type NewPlayerInput,
 } from './popups';
+import { HitterSprayPopup } from './HitterSprayPopup';
 import { PitcherIndicator, ScoreboardCorner } from './Scoreboard';
 import { labelAt, SHEET_H, SHEET_W, squareAt } from './sheet/geometry';
 import { PaperSheet } from './sheet/PaperSheet';
@@ -79,7 +81,8 @@ type PopupState =
   | { kind: 'batter'; spot: number }
   | { kind: 'menu' }
   | { kind: 'endGame' }
-  | { kind: 'gameOver' };
+  | { kind: 'gameOver' }
+  | { kind: 'spray' };
 
 const tick = () => {
   if (Platform.OS !== 'web') void Haptics.selectionAsync();
@@ -106,6 +109,8 @@ export function GameChartScreen({ gameId }: { gameId: string }) {
   const [area, setArea] = useState({ w: 0, h: 0, x: 0, y: 0 });
   const areaRef = useRef<ComponentRef<typeof View>>(null);
 
+  const { width: winWidth } = useWindowDimensions();
+  const narrow = winWidth < 600;
   const view = useSheetView(game, viewTeamId);
   const ourTeam = useRecord('teams', game?.teamId);
   const theirTeam = useRecord('teams', game?.opponentId);
@@ -254,6 +259,10 @@ export function GameChartScreen({ gameId }: { gameId: string }) {
 
   const sq = view.squares.get(squareId(focus.spot, focus.column)) ?? EMPTY_SQUARE;
   const row = view.rows[focus.spot - 1];
+  // This batter's earlier at-bats in the game (any column before this one).
+  const priors = [...view.squares.values()]
+    .filter((x) => x.pa && x.pa.batterId === row.player?.id && x.pa.column < focus.column)
+    .sort((a, b) => a.pa!.column - b.pa!.column);
   const fieldingTeamId = view.fieldingTeamId;
   const ourAtBat = viewTeamId === game.teamId;
   const maxPage = Math.max(0, Math.floor((Math.max(view.maxColumn, focus.column) - 1) / AB_PER_PAGE));
@@ -311,38 +320,54 @@ export function GameChartScreen({ gameId }: { gameId: string }) {
   return (
     <SafeAreaView style={styles.root} edges={['top', 'left', 'right', 'bottom']}>
       <View style={styles.topBar}>
-        <Pressable onPress={flip} style={styles.sheetTitle} accessibilityLabel="Flip sheet" testID="flip-sheet">
-          <Text style={styles.sheetKicker}>{ourAtBat ? 'OFFENSE · OUR HITTERS' : 'DEFENSE · THEIR HITTERS'}</Text>
-          <Text style={styles.sheetName} numberOfLines={1}>
-            {view.battingTeam?.name ?? ''} batting ⇄
-          </Text>
-        </Pressable>
-        {mode === 'zoom' ? (
-          <Pressable onPress={zoomOut} style={styles.topBtn} testID="zoom-out">
-            <Text style={styles.topBtnText}>Full sheet</Text>
+        <View style={[styles.topBarItems, narrow && { gap: 6 }]}>
+          <Pressable onPress={flip} style={styles.sheetTitle} accessibilityLabel="Flip sheet" testID="flip-sheet">
+            <Text style={styles.sheetKicker}>{ourAtBat ? 'OFFENSE · OUR HITTERS' : 'DEFENSE · THEIR HITTERS'}</Text>
+            <Text style={[styles.sheetName, narrow && { fontSize: 15 }]} numberOfLines={1}>
+              {view.battingTeam?.name ?? ''} batting ⇄
+            </Text>
           </Pressable>
-        ) : maxPage > 0 ? (
-          <View style={{ flexDirection: 'row', gap: 4 }}>
-            {Array.from({ length: maxPage + 1 }, (_, i) => (
-              <Pressable key={i} onPress={() => setSheetPage(i)} style={[styles.topBtn, sheetPage === i && styles.topBtnOn]}>
-                <Text style={[styles.topBtnText, sheetPage === i && { color: '#fff' }]}>p{i + 1}</Text>
-              </Pressable>
-            ))}
-          </View>
-        ) : null}
-        <View style={{ flex: 1 }} />
-        <PitcherIndicator pitcher={view.pitcher} pitches={view.pitcherTotal.pitches} onPress={() => setPopup({ kind: 'pitcher' })} />
-        <ScoreboardCorner
-          sb={sb}
-          ourName={ourTeam?.shortName || ourTeam?.name || 'Us'}
-          theirName={theirTeam?.shortName || theirTeam?.name || 'Them'}
-          onRuns={onRuns}
-          onOut={onOut}
-          onBase={(b) => toggleBase(game.id, b)}
-          onInning={onInning}
-        />
-        <Pressable onPress={() => setPopup({ kind: 'menu' })} style={styles.dotsBtn} accessibilityLabel="Game menu" testID="game-menu">
-          <Text style={styles.dotsText}>⋯</Text>
+          {mode === 'zoom' ? (
+            <Pressable onPress={zoomOut} style={[styles.topBtn, narrow && styles.topBtnNarrow]} testID="zoom-out">
+              <Text style={styles.topBtnText}>Full sheet</Text>
+            </Pressable>
+          ) : maxPage > 0 ? (
+            <View style={{ flexDirection: 'row', gap: 4 }}>
+              {Array.from({ length: maxPage + 1 }, (_, i) => (
+                <Pressable key={i} onPress={() => setSheetPage(i)} style={[styles.topBtn, sheetPage === i && styles.topBtnOn]}>
+                  <Text style={[styles.topBtnText, sheetPage === i && { color: '#fff' }]}>p{i + 1}</Text>
+                </Pressable>
+              ))}
+            </View>
+          ) : null}
+          {/* On phones the pitcher and scoreboard wrap onto their own row. */}
+          {narrow ? <View style={{ flexBasis: '100%', height: 0 }} /> : <View style={{ flex: 1 }} />}
+          <PitcherIndicator
+            compact={narrow}
+            pitcher={view.pitcher}
+            pitches={view.pitcherTotal.pitches}
+            onPress={() => setPopup({ kind: 'pitcher' })}
+          />
+          <ScoreboardCorner
+            compact={narrow}
+            sb={sb}
+            ourName={ourTeam?.shortName || ourTeam?.name || 'Us'}
+            theirName={theirTeam?.shortName || theirTeam?.name || 'Them'}
+            onRuns={onRuns}
+            onOut={onOut}
+            onBase={(b) => toggleBase(game.id, b)}
+            onInning={onInning}
+          />
+        </View>
+        {/* Game menu: plain dots tucked in the top-right corner. */}
+        <Pressable
+          onPress={() => setPopup({ kind: 'menu' })}
+          style={({ pressed }) => [styles.dotsBtn, narrow && styles.dotsBtnCorner, pressed && { backgroundColor: 'rgba(0,0,0,0.08)' }]}
+          hitSlop={8}
+          accessibilityRole="button"
+          accessibilityLabel="Game menu"
+          testID="game-menu">
+          <Text style={styles.dotsText}>•••</Text>
         </Pressable>
       </View>
       {game.status === 'final' ? (
@@ -373,6 +398,9 @@ export function GameChartScreen({ gameId }: { gameId: string }) {
               row={row}
               column={focus.column}
               sq={sq}
+              priors={priors}
+              currentPitcherId={view.pitcher?.id}
+              onSpray={() => setPopup({ kind: 'spray' })}
               pendingLine={drawingLine ?? pendingLine}
               onBallBox={() => setPopup({ kind: 'pitchType', pitchKind: 'ball' })}
               onStrikeBox={() => setPopup({ kind: 'pitchType', pitchKind: 'strike' })}
@@ -584,6 +612,9 @@ export function GameChartScreen({ gameId }: { gameId: string }) {
           }}
         />
       ) : null}
+      {popup?.kind === 'spray' && row.player ? (
+        <HitterSprayPopup batter={row.player} gameId={game.id} pitcher={view.pitcher} onClose={() => setPopup(undefined)} />
+      ) : null}
       {popup?.kind === 'gameOver' ? (
         <Popup
           title="Is the game over?"
@@ -688,9 +719,8 @@ const styles = StyleSheet.create({
   link: { color: Colors.light.accent, fontWeight: '700' },
   topBar: {
     flexDirection: 'row',
-    alignItems: 'center',
-    flexWrap: 'wrap',
-    gap: 8,
+    alignItems: 'flex-start',
+    gap: 4,
     paddingHorizontal: 8,
     paddingVertical: 6,
     backgroundColor: '#f2f2ef',
@@ -707,8 +737,11 @@ const styles = StyleSheet.create({
   area: { flex: 1, overflow: 'hidden', backgroundColor: '#fff' },
   hint: { position: 'absolute', bottom: 8, left: 0, right: 0, alignItems: 'center' },
   hintText: { backgroundColor: 'rgba(26,26,26,0.75)', color: '#fff', paddingHorizontal: 12, paddingVertical: 5, borderRadius: 12, fontSize: 12, overflow: 'hidden' },
-  dotsBtn: { width: 44, height: 44, borderRadius: 22, borderWidth: 1.5, borderColor: Paper.ink, backgroundColor: '#fff', alignItems: 'center', justifyContent: 'center' },
-  dotsText: { fontSize: 24, fontWeight: '900', color: Paper.ink, lineHeight: 26 },
+  dotsBtn: { width: 40, height: 40, borderRadius: 20, alignItems: 'center', justifyContent: 'center', marginTop: -2, marginRight: -4 },
+  dotsText: { fontSize: 14, fontWeight: '900', color: Paper.ink, letterSpacing: 1 },
+  dotsBtnCorner: { position: 'absolute', top: 2, right: 4, marginTop: 0, marginRight: 0 },
+  topBarItems: { flex: 1, flexDirection: 'row', alignItems: 'center', flexWrap: 'wrap', gap: 8 },
+  topBtnNarrow: { paddingHorizontal: 10, paddingVertical: 6 },
   finalBanner: { backgroundColor: Paper.ink, paddingVertical: 4, alignItems: 'center' },
   finalText: { color: '#fff', fontWeight: '800', fontSize: 12, letterSpacing: 0.5 },
   noteInput: { borderWidth: 1, borderColor: '#bbb', borderRadius: 8, paddingHorizontal: 10, paddingVertical: 8, fontSize: 16, marginVertical: 10 },

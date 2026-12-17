@@ -133,7 +133,7 @@ export function SprayChart({ points, size: sizeProp }: { points: SprayPoint[]; s
       <View style={st.legend}>
         <Text style={st.legendText}>
           <Text style={{ color: HIT, fontWeight: '700' }}>Hit</Text> · <Text style={{ color: OUT, fontWeight: '700' }}>Out</Text> ·
-          dashed = bunt / ground · solid = line drive · arc = fly ball
+          dashed = bunt / groundball · solid = line drive · arc = fly ball
         </Text>
         <Text style={st.legendText}>
           {shown.length} balls in play · LF {fmtPct(fieldSplit.lf)} · CF {fmtPct(fieldSplit.cf)} · RF {fmtPct(fieldSplit.rf)}
