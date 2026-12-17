@@ -200,3 +200,8 @@ export function useSettings(): Settings {
 export function useStoreLoaded(): boolean {
   return useSyncExternalStore(subscribe, () => loaded, () => loaded);
 }
+
+/** The whole database state; changes identity on every write. */
+export function useDbState(): DbState {
+  return useSyncExternalStore(subscribe, getState, getState);
+}
