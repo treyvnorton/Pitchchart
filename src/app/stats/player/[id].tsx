@@ -17,7 +17,7 @@ export default function PlayerStatsScreen() {
   if (!player) return null;
   const name = [player.firstName, player.lastName].filter(Boolean).join(' ');
   return (
-    <ScrollView style={{ flex: 1, backgroundColor: Colors.light.background }}>
+    <ScrollView contentInsetAdjustmentBehavior="automatic" style={{ flex: 1, backgroundColor: Colors.light.background }}>
       <Stack.Screen options={{ title: name }} />
       <View style={st.head}>
         <Text style={st.name}>

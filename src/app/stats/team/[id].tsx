@@ -9,7 +9,7 @@ export default function TeamStatsScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
   const team = useRecord('teams', id);
   return (
-    <ScrollView style={{ flex: 1, backgroundColor: Colors.light.background }}>
+    <ScrollView contentInsetAdjustmentBehavior="automatic" style={{ flex: 1, backgroundColor: Colors.light.background }}>
       <Stack.Screen options={{ title: team?.name ?? 'Team stats' }} />
       <TeamStatsView teamId={id} />
     </ScrollView>

@@ -7,7 +7,7 @@ import { GameReportView } from '@/features/stats/GameReportView';
 export default function GameReportScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
   return (
-    <ScrollView style={{ flex: 1, backgroundColor: Colors.light.background }}>
+    <ScrollView contentInsetAdjustmentBehavior="automatic" style={{ flex: 1, backgroundColor: Colors.light.background }}>
       <Stack.Screen options={{ title: 'Game report' }} />
       <GameReportView gameId={id} />
     </ScrollView>

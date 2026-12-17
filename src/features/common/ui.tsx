@@ -45,6 +45,9 @@ export function Screen({
   if (!scroll) return <View style={[styles.screen, style]}>{children}</View>;
   return (
     <ScrollView
+      // iOS draws the navigation header over the screen; let the system inset
+      // the content so the top of the form isn't hidden behind it.
+      contentInsetAdjustmentBehavior="automatic"
       style={styles.screenBg}
       contentContainerStyle={[styles.screenContent, style]}
       keyboardShouldPersistTaps="handled">
