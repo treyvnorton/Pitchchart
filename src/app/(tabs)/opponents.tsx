@@ -1,5 +1,5 @@
-import { Placeholder } from '@/components/placeholder';
+import { OpponentsScreen } from '@/features/teams/OpponentsScreen';
 
-export default function OpponentsScreen() {
-  return <Placeholder title="Opponents" />;
+export default function OpponentsTab() {
+  return <OpponentsScreen />;
 }
