@@ -326,8 +326,8 @@ export function PlayerForm({
   return (
     <View style={{ gap: 8 }}>
       <View style={{ flexDirection: 'row', gap: 8 }}>
-        <TextInput style={[styles.input, { flex: 1 }]} placeholder="First name" value={first} onChangeText={setFirst} />
-        <TextInput style={[styles.input, { flex: 1 }]} placeholder="Last name" value={last} onChangeText={setLast} />
+        <TextInput style={[styles.input, { flex: 1, minWidth: 0 }]} placeholder="First name" value={first} onChangeText={setFirst} />
+        <TextInput style={[styles.input, { flex: 1, minWidth: 0 }]} placeholder="Last name" value={last} onChangeText={setLast} />
         <TextInput style={[styles.input, { width: 64 }]} placeholder="#" value={num} onChangeText={setNum} keyboardType="number-pad" />
       </View>
       <View style={{ flexDirection: 'row', gap: 16, alignItems: 'center' }}>
