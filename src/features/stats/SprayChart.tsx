@@ -7,7 +7,7 @@
  * field, fence radius 1, foul lines at 45 degrees.
  */
 import { useMemo, useState } from 'react';
-import { StyleSheet, Text, View } from 'react-native';
+import { StyleSheet, Text, useWindowDimensions, View } from 'react-native';
 import Svg, { Circle, G, Line, Path, Polygon } from 'react-native-svg';
 
 import { Colors } from '@/constants/theme';
@@ -20,7 +20,9 @@ import { Chip } from './ui';
 const HIT = Colors.light.accent;
 const OUT = '#8a8f98';
 
-export function SprayChart({ points, size = 320 }: { points: SprayPoint[]; size?: number }) {
+export function SprayChart({ points, size: sizeProp }: { points: SprayPoint[]; size?: number }) {
+  const { width } = useWindowDimensions();
+  const size = sizeProp ?? Math.max(280, Math.min(560, width - 32));
   const [types, setTypes] = useState<BattedBallType[]>([]);
   const [hitsOnly, setHitsOnly] = useState<'all' | 'hits' | 'outs'>('all');
   const shown = useMemo(

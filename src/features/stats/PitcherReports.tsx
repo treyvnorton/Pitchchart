@@ -91,7 +91,7 @@ function Overview({ pas, pitches }: { pas: PARow[]; pitches: PitchRow[] }) {
           { label: 'IP', value: line.IP },
           { label: 'Pitches', value: String(line.pitches) },
           { label: 'Strike%', value: fmtPct(line.strikePct) },
-          { label: '1st-pitch K%', value: fmtPct(sr.firstPitch.strikePct) },
+          { label: '1st-pitch strike%', value: fmtPct(sr.firstPitch.strikePct) },
           { label: 'K%', value: fmtPct(line.Kpct) },
           { label: 'BB%', value: fmtPct(line.BBpct) },
           { label: 'BAA', value: fmtAvg(line.AVGagainst) },

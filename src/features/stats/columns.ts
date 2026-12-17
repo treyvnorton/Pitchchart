@@ -7,9 +7,9 @@ import type { Column } from './ui';
 /** Columns for a batting line, given how to get the line from a row. */
 export function battingCols<R>(get: (r: R) => BattingLine, opts: { compact?: boolean } = {}): Column<R>[] {
   const cols: Column<R>[] = [
-    { key: 'PA', title: 'PA', width: 40, render: (r) => get(r).PA },
-    { key: 'AB', title: 'AB', width: 40, render: (r) => get(r).AB },
-    { key: 'H', title: 'H', width: 36, render: (r) => get(r).H },
+    { key: 'PA', title: 'PA', width: 44, render: (r) => get(r).PA },
+    { key: 'AB', title: 'AB', width: 44, render: (r) => get(r).AB },
+    { key: 'H', title: 'H', width: 40, render: (r) => get(r).H },
     { key: '2B', title: '2B', width: 36, render: (r) => get(r).doubles },
     { key: '3B', title: '3B', width: 36, render: (r) => get(r).triples },
     { key: 'HR', title: 'HR', width: 36, render: (r) => get(r).HR },
@@ -31,9 +31,9 @@ export function pitchingCols<R>(get: (r: R) => PitchingLine): Column<R>[] {
   return [
     { key: 'IP', title: 'IP', width: 44, render: (r) => get(r).IP },
     { key: 'BF', title: 'BF', width: 40, render: (r) => get(r).BF },
-    { key: 'P', title: 'P', width: 44, render: (r) => get(r).pitches },
+    { key: 'P', title: 'P', width: 50, render: (r) => get(r).pitches },
     { key: 'Sp', title: 'S%', width: 44, render: (r) => fmtPct(get(r).strikePct) },
-    { key: 'H', title: 'H', width: 36, render: (r) => get(r).H },
+    { key: 'H', title: 'H', width: 40, render: (r) => get(r).H },
     { key: 'BB', title: 'BB', width: 36, render: (r) => get(r).BB },
     { key: 'HBP', title: 'HBP', width: 40, render: (r) => get(r).HBP },
     { key: 'K', title: 'K', width: 36, render: (r) => get(r).K },
@@ -63,7 +63,7 @@ export function pitchCountCols<R>(get: (r: R) => PitchCounts, perspective: 'hitt
 /** Pitch mix grid: one heat-shaded column per pitch type plus the sample size. */
 export function mixCols(types: PitchTypeCode[]): Column<MixRow>[] {
   return [
-    { key: 'n', title: 'N', width: 40, render: (r) => r.total },
+    { key: 'n', title: 'N', width: 50, render: (r) => r.total },
     ...types.map((t) => ({
       key: t,
       title: t,

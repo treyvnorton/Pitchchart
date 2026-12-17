@@ -384,7 +384,7 @@ function simulateBip(
       if (dist < 0.42) {
         result = 'PO';
         notation = `P${zoneFielder(FIELDER_ANGLE, deg)}`;
-      } else if (r() < 0.1 + h.power * 0.22 - p.stuff * 0.05) {
+      } else if (r() < 0.12 + h.power * 0.3 - p.stuff * 0.05) {
         const roll = r();
         if (roll < h.power * h.power * 0.45) {
           result = 'HR';
