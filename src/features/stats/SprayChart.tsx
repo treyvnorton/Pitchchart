@@ -36,8 +36,9 @@ export function SprayChart({ points, size: sizeProp }: { points: SprayPoint[]; s
   );
 
   const W = size;
-  const H = size * 0.82;
   const scale = W * 0.47;
+  // Room for the fence plus home runs that land beyond it.
+  const H = scale * 1.18 + 20;
   const hx = W / 2;
   const hy = H - 12;
   const X = (x: number) => hx + x * scale;
