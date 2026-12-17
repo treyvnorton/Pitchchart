@@ -284,6 +284,8 @@ export const TABLE_NAMES: TableName[] = [
 export interface Settings {
   ourTeamId?: Id;
   activeSeasonId?: Id;
+  /** True once first-run team and season setup has been completed or skipped. */
+  setupDone?: boolean;
   pitchTypes: PitchType[];
   /** Live scoreboard per game. */
   scoreboards: Record<Id, Scoreboard>;

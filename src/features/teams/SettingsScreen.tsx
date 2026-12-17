@@ -8,6 +8,7 @@ import { Switch, Text } from 'react-native';
 import { updateSettings, useSettings, useTable } from '@/data/store';
 import { Badge, Button, Card, ListRow, Screen, SectionHeader, Title, palette } from '@/features/common/ui';
 import { isPlaceholder } from '@/features/roster/logic';
+import { DEFAULT_INNINGS } from './actions';
 import { useActiveSeason, useOpponents, useOurTeam, useSeasons } from './hooks';
 
 export function SettingsScreen() {
@@ -51,7 +52,7 @@ export function SettingsScreen() {
               key={s.id}
               last={i === seasons.length - 1}
               title={s.name}
-              subtitle={`${games.filter((g) => g.seasonId === s.id).length} games`}
+              subtitle={`${s.inningsPerGame ?? DEFAULT_INNINGS} innings per game · ${games.filter((g) => g.seasonId === s.id).length} games`}
               right={s.id === active?.id ? <Badge label="Active" tone="accent" /> : null}
               onPress={() => router.push(`/season/${s.id}`)}
             />

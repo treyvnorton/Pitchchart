@@ -12,8 +12,15 @@ import type { Id } from '@/data/types';
 import { confirm, notify } from '@/features/common/confirm';
 import { isISODate } from '@/features/common/format';
 import { Button, ButtonRow, Field, Screen, ToggleRow, palette, styles as ui } from '@/features/common/ui';
-import { canDeleteSeason, createSeason, deleteSeason, suggestSeasonName, updateSeason } from './actions';
-import { SeasonPicker } from './components';
+import {
+  DEFAULT_INNINGS,
+  canDeleteSeason,
+  createSeason,
+  deleteSeason,
+  suggestSeasonName,
+  updateSeason,
+} from './actions';
+import { InningsInput, SeasonPicker } from './components';
 import { useActiveSeason, useSeasons } from './hooks';
 
 export function SeasonFormScreen({ seasonId }: { seasonId?: Id }) {
@@ -25,6 +32,10 @@ export function SeasonFormScreen({ seasonId }: { seasonId?: Id }) {
   const [endDate, setEnd] = useState(existing?.endDate ?? '');
   const [copyFrom, setCopyFrom] = useState<Id | null>(active?.id ?? null);
   const [makeActive, setMakeActive] = useState(true);
+  // A new season starts from the last season's length, so it is set once per team.
+  const [innings, setInnings] = useState(
+    existing?.inningsPerGame ?? active?.inningsPerGame ?? DEFAULT_INNINGS,
+  );
 
   const save = () => {
     if (!name.trim()) return notify('Name needed', 'For example "Spring 2027".');
@@ -32,11 +43,11 @@ export function SeasonFormScreen({ seasonId }: { seasonId?: Id }) {
     if (endDate && !isISODate(endDate)) return notify('Check the end date', 'Use YYYY-MM-DD.');
     if (startDate && endDate && endDate < startDate) return notify('Check the dates', 'The end date is before the start date.');
     if (existing) {
-      updateSeason(existing.id, { name, startDate, endDate });
+      updateSeason(existing.id, { name, startDate, endDate, inningsPerGame: innings });
       router.back();
     } else {
       const s = createSeason(
-        { name, startDate, endDate },
+        { name, startDate, endDate, inningsPerGame: innings },
         { copyFromSeasonId: seasons.length ? copyFrom : 'all', makeActive },
       );
       router.replace(`/season/${s.id}`);
@@ -55,6 +66,16 @@ export function SeasonFormScreen({ seasonId }: { seasonId?: Id }) {
           <Field label="End date (optional)" value={endDate} onChangeText={setEnd} placeholder="YYYY-MM-DD" />
         </View>
       </View>
+      <InningsInput
+        label="Innings per game"
+        value={innings}
+        onChange={setInnings}
+        hint={
+          existing
+            ? 'New games use this. Changing it also updates this season’s games that haven’t started.'
+            : 'New games in this season use this. A single game can still be changed.'
+        }
+      />
       {!existing ? (
         <>
           {seasons.length ? (
