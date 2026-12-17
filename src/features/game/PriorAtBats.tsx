@@ -1,7 +1,7 @@
 /**
  * This batter's earlier at-bats in the game, shown beside Undo: the pitch
- * sequence, the final pitch circled green (good for our team) or red (good
- * for the hitter's team), and the outcome after it. A thin dashed line
+ * sequence, the final pitch circled green (successful at-bat for the hitter)
+ * or red (unsuccessful), and the outcome after it. A thin dashed line
  * marks a pitching change between at-bats.
  */
 import { StyleSheet, Text, View } from 'react-native';
@@ -28,11 +28,9 @@ const RED = '#c62828';
 
 export function PriorAtBats({
   priors,
-  ourHitters,
   currentPitcherId,
 }: {
   priors: SquareView[];
-  ourHitters: boolean;
   /** Pitcher now on the mound; a dashed line marks a change since the last at-bat. */
   currentPitcherId?: string;
 }) {
@@ -47,8 +45,8 @@ export function PriorAtBats({
         const newPitcher = !!prev && pitcherOf(prev) !== pitcherOf(sq);
         const result = pa.result!;
         const neutral = result === 'OUT_ON_BASES';
-        // Green when the at-bat went our team's way.
-        const good = ourHitters ? hitterWon(result) : !hitterWon(result);
+        // Green when the hitter succeeded, red when they didn't (either team).
+        const good = hitterWon(result);
         const ring = neutral ? '#999' : good ? GREEN : RED;
         const last = sq.pitches.length - 1;
         return (

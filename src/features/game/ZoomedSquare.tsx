@@ -25,8 +25,6 @@ export interface ZoomedSquareProps {
   sq: SquareView;
   /** This batter's earlier at-bats in the game. */
   priors?: SquareView[];
-  /** True on the offense sheet (our hitters). */
-  ourHitters?: boolean;
   currentPitcherId?: string;
   /** Field line being drawn / waiting for its type. */
   pendingLine?: FieldPoint;
@@ -252,7 +250,7 @@ export function ZoomedSquare(props: ZoomedSquareProps) {
           <Text style={[styles.actionText, { color: '#fff' }]}>Next batter ↑</Text>
         </Pressable>
       ) : null}
-      <PriorAtBats priors={props.priors ?? []} ourHitters={!!props.ourHitters} currentPitcherId={props.currentPitcherId} />
+      <PriorAtBats priors={props.priors ?? []} currentPitcherId={props.currentPitcherId} />
     </View>
   );
 

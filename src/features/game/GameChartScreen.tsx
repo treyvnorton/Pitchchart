@@ -397,7 +397,6 @@ export function GameChartScreen({ gameId }: { gameId: string }) {
               column={focus.column}
               sq={sq}
               priors={priors}
-              ourHitters={ourAtBat}
               currentPitcherId={view.pitcher?.id}
               pendingLine={drawingLine ?? pendingLine}
               onBallBox={() => setPopup({ kind: 'pitchType', pitchKind: 'ball' })}
