@@ -97,8 +97,8 @@ const SheetBackground = memo(function SheetBackground({ page }: { page: number }
     T(38, y + 58, 'SUB', 5.5, '700', 'start', '#666');
     L(38, y + 72, 116, y + 72, Paper.line, 0.6);
     L(38, y + 86, 116, y + 86, Paper.line, 0.6);
-    T(119, y + 15, 'P', 6, '800', 'end');
-    T(119, y + 26.5, 'R', 6, '800', 'end');
+    T(119, y + 15, 'B', 6, '800', 'end');
+    T(119, y + 26.5, 'S', 6, '800', 'end');
     for (let c = 1; c <= 5; c++) {
       const o = squareOrigin(spot, c);
       els.push(<Rect key={key()} x={o.x} y={o.y} width={SQUARE_W} height={STRIP_HEAD_H} fill={Paper.shade} />);
@@ -134,8 +134,8 @@ const SheetBackground = memo(function SheetBackground({ page }: { page: number }
 
   // Legend
   const legend: [string, string][] = [
-    ['P = PITCH TYPE', 'FB fastball · 2S two-seam · CT cutter · CB curveball · SL slider · CH changeup · SP splitter · KN knuckle · OT other'],
-    ['R = RESULT', 'B ball · C called strike · S swinging strike · F foul · X ball in play · HB hit by pitch'],
+    ['B / S ROWS', 'Pitch type written in the Ball row or the Strike row: FB · 2S · CT · CB · SL · CH · SP · KN · OT'],
+    ['STRIKE MARK', 'C called strike · S swinging strike · F foul · X ball in play · HBP hit by pitch (shaded, Ball row)'],
     ['RESULT BOX', 'K · backwards K (looking) · BB · HBP · 1B · 2B · 3B · HR · E · FC · scoring notation (6-3, F8, L4)'],
     ['COUNT', 'balls–strikes when the at-bat ended.  Runners: shaded bases were occupied when the at-bat began.'],
   ];
@@ -200,16 +200,26 @@ const SquareMarks = memo(function SquareMarks({ sq, x, y }: { sq: SquareView; x:
   const b = sq.basesAtStart;
   return (
     <G>
-      {shown.map((p, i) => (
-        <G key={p.id}>
-          <Text x={x + (i + 0.5) * STRIP_CELL_W} y={y + STRIP_HEAD_H + 8.6} fontSize={6.2} fontWeight="700" textAnchor="middle" fill={pen} fontFamily={FONT}>
-            {p.type}
-          </Text>
-          <Text x={x + (i + 0.5) * STRIP_CELL_W} y={y + STRIP_HEAD_H + STRIP_ROW_H + 8.6} fontSize={6.2} fontWeight="700" textAnchor="middle" fill={p.result === 'HB' ? Paper.ink : pen} fontFamily={FONT}>
-            {p.result}
-          </Text>
-        </G>
-      ))}
+      {shown.map((p, i) => {
+        const ball = p.result === 'B' || p.result === 'HB';
+        const cx = x + (i + 0.5) * STRIP_CELL_W;
+        const top = y + STRIP_HEAD_H + (ball ? 0 : STRIP_ROW_H);
+        return (
+          <G key={p.id}>
+            {p.result === 'HB' ? (
+              <Rect x={x + i * STRIP_CELL_W + 0.4} y={top + 0.4} width={STRIP_CELL_W - 0.8} height={STRIP_ROW_H - 0.8} fill={Paper.highlight} />
+            ) : null}
+            <Text x={cx} y={top + (ball && p.result === 'B' ? 8.3 : 6.6)} fontSize={6} fontWeight="700" textAnchor="middle" fill={pen} fontFamily={FONT}>
+              {p.type}
+            </Text>
+            {p.result !== 'B' ? (
+              <Text x={cx} y={top + 10.6} fontSize={3.6} fontWeight="700" textAnchor="middle" fill={pen} fontFamily={FONT}>
+                {p.result === 'HB' ? 'HBP' : p.result}
+              </Text>
+            ) : null}
+          </G>
+        );
+      })}
       {overflow > 0 ? (
         <Text x={x + SQUARE_W - 2} y={y + 36} fontSize={5} fontWeight="700" textAnchor="end" fill={pen} fontFamily={FONT}>
           +{overflow} more

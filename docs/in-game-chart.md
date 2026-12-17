@@ -6,7 +6,7 @@ What it does today, how to use it, and the calls made where the spec left a ques
 
 1. Games tab, **+ New game (quick start)**. This makes a game with placeholder lineups ("Batter 1" … "Batter 9") and placeholder pitchers so charting works before rosters exist. The pre-game setup screen with real lineups comes with the rosters work.
 2. The full paper sheet opens for the team batting (top of the 1st: the away team). Tap a square to zoom in on that at-bat.
-3. After each pitch tap the next **BALL** or **STRIKE** box, then pick the pitch type.
+3. Each square has a pitch strip with a **BALL** row and a **STRIKE** row, one column per pitch. After each pitch, tap the Ball or Strike row in the next column, then pick the pitch type. The type is written in that row, so the row shows whether it was a ball or a strike (strikes also get a small C, S, F or X).
    - Ball: the pitch type pop-up also has **Hit by pitch**. Tap it (it highlights), then the pitch type. Tapping a ball mark you already entered reopens the pop-up so HBP can be added.
    - Strike: after the type, pick **Pitch taken**, **Swing and miss**, **Foul** or **Ball in play**. With two strikes a foul keeps the at-bat going.
    - Ball four ends the at-bat as BB, strike three as K (swinging) or a backwards K (looking).
@@ -30,12 +30,13 @@ Every pitch saves the count before it, its type and result, the pitcher shown at
 6. **Tapping the current out dot steps it back one** (2 outs, tap dot 2 → 1 out), so a mis-tap is easy to fix.
 7. **Third out on the bases**: the square closes as "3rd out", and that same batter gets a fresh square in the next column for the next inning.
 8. **Dropped third strike (batter reaches)** is recorded as its own result (K-WP); stats can count it as a strikeout for the pitcher.
-9. **Retapping a ball to add Hit by pitch only works on the last pitch of the at-bat** (an earlier ball can't have been an HBP). Any pitch's type can be changed by tapping it in the strip or its box.
+9. **Retapping a ball to add Hit by pitch only works on the last pitch of the at-bat** (an earlier ball can't have been an HBP). Any pitch's type can be changed by tapping it in the strip.
 10. **Phones open zoomed in** on the current at-bat; tablets open on the full sheet.
 11. **The header's PITCHER line and inning table** show the pitcher currently on the mound for that sheet, as the spec says the totals follow a pitching change.
-12. **Shaded bases** in a square show who was on base when the at-bat began (from the paper legend).
-13. **Mark game final** is in the ☰ menu. Nothing is deleted.
-14. **Storage**: everything saves on the device after every tap (AsyncStorage). No accounts or sync yet.
+12. **Hit by pitch doesn't change the count**: an HBP on 3-2 shows COUNT 3-2.
+13. **Shaded bases** in a square show who was on base when the at-bat began (from the paper legend).
+14. **Mark game final** is in the ☰ menu. Nothing is deleted.
+15. **Storage**: everything saves on the device after every tap (AsyncStorage). No accounts or sync yet.
 
 ## Not built yet
 

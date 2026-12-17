@@ -66,12 +66,13 @@ export interface Count {
   strikes: number;
 }
 
-/** Count after the given pitches. Fouls with two strikes don't add a strike. */
+/** Count after the given pitches. Fouls with two strikes don't add a strike;
+ * a hit by pitch ends the at-bat without changing the count. */
 export function countAfter(pitches: Pick<Pitch, 'result'>[]): Count {
   let balls = 0;
   let strikes = 0;
   for (const p of pitches) {
-    if (p.result === 'B' || p.result === 'HB') balls++;
+    if (p.result === 'B') balls++;
     else if (p.result === 'C' || p.result === 'S') strikes++;
     else if (p.result === 'F' && strikes < 2) strikes++;
   }

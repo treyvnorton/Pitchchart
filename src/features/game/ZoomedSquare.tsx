@@ -3,7 +3,7 @@
  * The charter taps the next ball or strike box to record a pitch, draws the
  * batted ball on the field, and reads the count and result.
  */
-import { useRef, useState } from 'react';
+import { useRef, useState, type ComponentRef } from 'react';
 import { Pressable, ScrollView, StyleSheet, Text, View, type GestureResponderEvent } from 'react-native';
 import Svg from 'react-native-svg';
 
@@ -46,17 +46,6 @@ export function ZoomedSquare(props: ZoomedSquareProps) {
   const awaiting = sq.awaitingInPlay;
   const needLine = awaiting && !pa?.hitLocation && !pendingLine;
 
-  // Boxes: balls in order (B/HB), strikes that counted (C, S, and F before two strikes).
-  const balls: Pitch[] = [];
-  const strikes: Pitch[] = [];
-  let s = 0;
-  for (const p of sq.pitches) {
-    if (p.result === 'B' || p.result === 'HB') balls.push(p);
-    else if (p.result === 'C' || p.result === 'S' || (p.result === 'F' && s < 2)) {
-      strikes.push(p);
-      s++;
-    }
-  }
   const canPitch = !closed && !awaiting;
 
   const strip = Math.max(10, sq.pitches.length + (canPitch ? 1 : 0));
@@ -149,60 +138,65 @@ export function ZoomedSquare(props: ZoomedSquareProps) {
     </View>
   );
 
+  // Pitch strip: one column per pitch. The pitch type is written in the
+  // BALL row or the STRIKE row; tapping a row in the next column records it.
+  const stripRef = useRef<ComponentRef<typeof ScrollView>>(null);
+  const isBall = (p: Pitch) => p.result === 'B' || p.result === 'HB';
   const stripView = (
-    <ScrollView horizontal style={{ flexGrow: 0 }} contentContainerStyle={{ flexDirection: 'row' }}>
+    <ScrollView
+      horizontal
+      ref={stripRef}
+      onContentSizeChange={() => stripRef.current?.scrollToEnd({ animated: false })}
+      style={{ flexGrow: 0 }}
+      contentContainerStyle={{ flexDirection: 'row' }}>
       <View>
         <View style={styles.stripHeadCell} />
         <View style={styles.stripLabelCell}>
-          <Text style={styles.pr}>P</Text>
+          <Text style={styles.pr}>BALL</Text>
         </View>
         <View style={styles.stripLabelCell}>
-          <Text style={styles.pr}>R</Text>
+          <Text style={styles.pr}>STRIKE</Text>
         </View>
       </View>
       {Array.from({ length: strip }, (_, i) => {
         const p = sq.pitches[i];
+        const isNext = !p && i === sq.pitches.length && canPitch;
+        const cell = (row: 'ball' | 'strike') => {
+          const mine = p && (row === 'ball') === isBall(p);
+          return (
+            <Pressable
+              testID={isNext ? `${row}-box` : undefined}
+              accessibilityLabel={isNext ? `Record ${row}` : mine ? `Edit pitch ${i + 1}` : undefined}
+              disabled={!isNext && !mine}
+              onPress={() => (mine ? props.onPitchPress(p) : row === 'ball' ? props.onBallBox() : props.onStrikeBox())}
+              style={({ pressed }) => [
+                styles.stripCell,
+                isNext && styles.boxNext,
+                mine && p.result === 'HB' && { backgroundColor: Paper.highlight },
+                pressed && { opacity: 0.5 },
+              ]}>
+              {mine ? (
+                <>
+                  <Text style={styles.stripPen}>{p.type}</Text>
+                  {p.result !== 'B' ? <Text style={styles.stripSub}>{p.result === 'HB' ? 'HBP' : p.result}</Text> : null}
+                </>
+              ) : isNext ? (
+                <Text style={styles.boxHint}>+</Text>
+              ) : null}
+            </Pressable>
+          );
+        };
         return (
-          <Pressable key={i} disabled={!p} onPress={() => p && props.onPitchPress(p)} style={styles.stripCol}>
+          <View key={i}>
             <View style={styles.stripHeadCell}>
               <Text style={styles.stripNum}>{i + 1}</Text>
             </View>
-            <View style={styles.stripCell}>
-              <Text style={styles.stripPen}>{p?.type ?? ''}</Text>
-            </View>
-            <View style={[styles.stripCell, p?.result === 'HB' && { backgroundColor: Paper.highlight }]}>
-              <Text style={styles.stripPen}>{p?.result ?? ''}</Text>
-            </View>
-          </Pressable>
+            {cell('ball')}
+            {cell('strike')}
+          </View>
         );
       })}
     </ScrollView>
-  );
-
-  const boxRow = (label: string, total: number, filled: Pitch[], onNext: () => void, testID: string) => (
-    <View style={styles.boxRow}>
-      <Text style={[styles.label, { width: 64 }]}>{label}</Text>
-      {Array.from({ length: total }, (_, i) => {
-        const p = filled[i];
-        const isNext = !p && i === filled.length && canPitch;
-        return (
-          <Pressable
-            key={i}
-            testID={isNext ? testID : undefined}
-            accessibilityLabel={isNext ? `Record ${label === 'BALLS' ? 'ball' : 'strike'}` : undefined}
-            disabled={!p && !isNext}
-            onPress={() => (p ? props.onPitchPress(p) : onNext())}
-            style={({ pressed }) => [
-              styles.box,
-              isNext && styles.boxNext,
-              p?.result === 'HB' && { backgroundColor: Paper.highlight },
-              pressed && { opacity: 0.5 },
-            ]}>
-            <Text style={p ? styles.boxPen : styles.boxHint}>{p ? (p.result === 'HB' ? `${p.type}\nHBP` : p.type) : isNext ? '+' : ''}</Text>
-          </Pressable>
-        );
-      })}
-    </View>
   );
 
   const result = pa?.result;
@@ -261,7 +255,7 @@ export function ZoomedSquare(props: ZoomedSquareProps) {
   ) : awaiting ? (
     <Text style={styles.status}>{pa?.hitLocation ? 'Pick the batted ball type and outcome.' : 'Ball in play: draw the line on the field.'}</Text>
   ) : (
-    <Text style={styles.status}>Tap the next BALL or STRIKE box after each pitch.</Text>
+    <Text style={styles.status}>After each pitch, tap the BALL or STRIKE row in the next column.</Text>
   );
 
   if (landscape) {
@@ -270,8 +264,6 @@ export function ZoomedSquare(props: ZoomedSquareProps) {
         <View style={{ flex: 1.1, padding: 14, gap: 12 }}>
           {header}
           {stripView}
-          {boxRow('BALLS', 4, balls, props.onBallBox, 'ball-box')}
-          {boxRow('STRIKES', 3, strikes, props.onStrikeBox, 'strike-box')}
           {bottom}
           {statusLine}
           {actions}
@@ -284,8 +276,6 @@ export function ZoomedSquare(props: ZoomedSquareProps) {
     <View style={[styles.paper, { width, height, padding: 12, gap: 10 }]}>
       {header}
       {stripView}
-      {boxRow('BALLS', 4, balls, props.onBallBox, 'ball-box')}
-      {boxRow('STRIKES', 3, strikes, props.onStrikeBox, 'strike-box')}
       <View style={{ flex: 1, minHeight: 160 }}>{field}</View>
       {bottom}
       {statusLine}
@@ -294,7 +284,7 @@ export function ZoomedSquare(props: ZoomedSquareProps) {
   );
 }
 
-const CELL = 34;
+const CELL = 52;
 const styles = StyleSheet.create({
   paper: { backgroundColor: '#fff' },
   headerRow: { flexDirection: 'row', alignItems: 'center', gap: 14, backgroundColor: Paper.rowShade, padding: 10, borderRadius: 4 },
@@ -306,15 +296,13 @@ const styles = StyleSheet.create({
   circled: { color: Paper.pen, fontWeight: '800', textDecorationLine: 'underline' },
   subTag: { fontSize: 11, fontWeight: '800', color: Paper.pen, borderWidth: 1, borderColor: Paper.pen, borderRadius: 6, paddingHorizontal: 5 },
   big: { fontSize: 26, fontWeight: '800', color: Paper.ink },
-  stripCol: {},
-  stripHeadCell: { height: 18, width: CELL, backgroundColor: Paper.shade, borderRightWidth: 0.5, borderColor: Paper.line, alignItems: 'center', justifyContent: 'center' },
-  stripLabelCell: { height: CELL, width: 22, alignItems: 'center', justifyContent: 'center' },
-  pr: { fontWeight: '800', fontSize: 14, color: Paper.ink },
+  stripHeadCell: { height: 20, width: CELL, backgroundColor: Paper.shade, borderRightWidth: 0.5, borderColor: Paper.line, alignItems: 'center', justifyContent: 'center' },
+  stripLabelCell: { height: CELL, width: 62, borderBottomWidth: 0.5, borderColor: Paper.line, alignItems: 'center', justifyContent: 'center' },
+  pr: { fontWeight: '800', fontSize: 12, color: Paper.ink, letterSpacing: 0.5 },
   stripNum: { fontSize: 10, color: Paper.line, fontWeight: '600' },
   stripCell: { height: CELL, width: CELL, borderRightWidth: 0.5, borderBottomWidth: 0.5, borderColor: Paper.line, alignItems: 'center', justifyContent: 'center' },
-  stripPen: { color: Paper.pen, fontWeight: '800', fontSize: 14 },
-  boxRow: { flexDirection: 'row', alignItems: 'center', gap: 10 },
-  box: { width: 58, height: 50, borderWidth: 1.5, borderColor: Paper.line, alignItems: 'center', justifyContent: 'center', borderRadius: 3 },
+  stripPen: { color: Paper.pen, fontWeight: '800', fontSize: 17 },
+  stripSub: { color: Paper.pen, fontWeight: '700', fontSize: 10, marginTop: 1 },
   boxNext: { borderColor: Colors.light.accent, borderWidth: 2.5, backgroundColor: '#eef4ff' },
   boxPen: { color: Paper.pen, fontWeight: '800', fontSize: 16, textAlign: 'center' },
   boxHint: { color: '#8aa6d6', fontWeight: '700', fontSize: 16 },
