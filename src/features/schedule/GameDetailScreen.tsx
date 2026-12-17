@@ -52,6 +52,7 @@ export function GameDetailScreen({ gameId }: { gameId: Id }) {
     );
   }
 
+  const scrimmage = game.gameType === 'scrimmage';
   const score = scoreFrom(scoreboards, game);
   const season = seasons.find((s) => s.id === game.seasonId);
   const vsOpp = games.filter((g) => g.opponentId === game.opponentId);
@@ -81,7 +82,9 @@ export function GameDetailScreen({ gameId }: { gameId: Id }) {
 
   return (
     <Screen>
-      <Stack.Screen options={{ title: `${vsAt(game.homeAway)} ${opp?.shortName || opp?.name || 'Opponent'}` }} />
+      <Stack.Screen
+        options={{ title: scrimmage ? 'Scrimmage' : `${vsAt(game.homeAway)} ${opp?.shortName || opp?.name || 'Opponent'}` }}
+      />
       <Card style={{ paddingVertical: 16 }}>
         <View style={st.matchup}>
           <TeamSide label={game.homeAway === 'away' ? us?.name : opp?.name} tag="Away" runs={score?.[game.homeAway === 'away' ? 'us' : 'them']} />
@@ -89,6 +92,7 @@ export function GameDetailScreen({ gameId }: { gameId: Id }) {
           <TeamSide label={game.homeAway === 'home' ? us?.name : opp?.name} tag="Home" runs={score?.[game.homeAway === 'home' ? 'us' : 'them']} />
         </View>
         <View style={{ alignItems: 'center', marginTop: 10, gap: 6 }}>
+          {scrimmage ? <Badge label="Intrasquad scrimmage" tone="accent" /> : null}
           <GameBadge game={game} score={score} />
           {game.status === 'scheduled' ? <Badge label="Scheduled" tone="accent" /> : null}
           <Text style={st.meta}>{when}</Text>
@@ -133,7 +137,9 @@ export function GameDetailScreen({ gameId }: { gameId: Id }) {
         <Button label="Edit details" kind="secondary" onPress={() => router.push({ pathname: '/schedule/edit', params: { id: game.id } })} />
       </ButtonRow>
 
-      {game.status !== 'in_progress' ? <ScoreEditor game={game} /> : null}
+      {game.status !== 'in_progress' ? (
+        <ScoreEditor game={game} labels={scrimmage ? [`${us?.name ?? 'Our'} runs`, `${opp?.name ?? 'Squad B'} runs`] : undefined} />
+      ) : null}
 
       {hasLineups ? (
         <>
@@ -142,15 +148,24 @@ export function GameDetailScreen({ gameId }: { gameId: Id }) {
         </>
       ) : null}
 
-      <SectionHeader title="Opponent" />
-      <Card>
-        <ListRow
-          last
-          title={opp?.name ?? 'Opponent'}
-          subtitle={`Record vs: ${formatRecord(recVs)} · ${vsOpp.length} game${vsOpp.length === 1 ? '' : 's'} scheduled`}
-          onPress={opp ? () => router.push(`/team/${opp.id}`) : undefined}
-        />
-      </Card>
+      {scrimmage ? (
+        <Text style={[st.meta, { marginTop: 16 }]}>
+          Both squads are your players. Every at-bat and pitch counts in their stats, marked as scrimmage so you can filter it
+          in or out. Scrimmages don&apos;t count toward your record.
+        </Text>
+      ) : (
+        <>
+          <SectionHeader title="Opponent" />
+          <Card>
+            <ListRow
+              last
+              title={opp?.name ?? 'Opponent'}
+              subtitle={`Record vs: ${formatRecord(recVs)} · ${vsOpp.length} game${vsOpp.length === 1 ? '' : 's'} scheduled`}
+              onPress={opp ? () => router.push(`/team/${opp.id}`) : undefined}
+            />
+          </Card>
+        </>
+      )}
 
       {game.status === 'final' ? (
         <View style={{ marginTop: 20 }}>
@@ -178,7 +193,7 @@ function TeamSide({ label, tag, runs }: { label?: string; tag: string; runs?: nu
 }
 
 /** Hand entry of the final score (writes the same scoreboard the chart uses). */
-function ScoreEditor({ game }: { game: Game }) {
+function ScoreEditor({ game, labels }: { game: Game; labels?: [string, string] }) {
   const [open, setOpen] = useState(false);
   const { scoreboards } = useSettings();
   const sb = scoreboards[game.id] ?? getScoreboard(game.id);
@@ -197,7 +212,7 @@ function ScoreEditor({ game }: { game: Game }) {
     <Card style={{ marginTop: 12, paddingVertical: 12 }}>
       {(['ourRuns', 'theirRuns'] as const).map((k) => (
         <View key={k} style={st.stepRow}>
-          <Text style={{ flex: 1, fontSize: 16, fontWeight: '600' }}>{k === 'ourRuns' ? 'Our runs' : 'Their runs'}</Text>
+          <Text style={{ flex: 1, fontSize: 16, fontWeight: '600' }}>{k === 'ourRuns' ? (labels?.[0] ?? 'Our runs') : (labels?.[1] ?? 'Their runs')}</Text>
           <Button label="−" small kind="secondary" onPress={() => bump(k, -1)} />
           <Text style={st.stepVal}>{sb[k]}</Text>
           <Button label="+" small kind="secondary" onPress={() => bump(k, 1)} />

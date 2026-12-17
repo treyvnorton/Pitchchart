@@ -1,13 +1,16 @@
 /**
- * Schedule a game or edit one: opponent (pick a saved one or add a new one on
- * the spot), date, time, home or away, location, innings, season.
+ * Add a game or a scrimmage, or edit one. The slider at the top picks which.
+ * Game: opponent (pick a saved one or add a new one on the spot), date, time,
+ * home or away, location, innings, season.
+ * Scrimmage: our players fill both squads (the other squad is a hidden team
+ * that draws from our roster), so there is no opponent to pick.
  */
 import { router, Stack } from 'expo-router';
 import { useState } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 
 import { useRecord } from '@/data/store';
-import type { HomeAway, Id } from '@/data/types';
+import type { GameType, HomeAway, Id } from '@/data/types';
 import { confirm, notify } from '@/features/common/confirm';
 import { isISODate, normalizeTime, todayISO } from '@/features/common/format';
 import { Button, ButtonRow, Field, Screen, Segmented, palette, styles as ui } from '@/features/common/ui';
@@ -18,9 +21,11 @@ import {
   deleteGame,
   scheduleGame,
   updateGame,
+  updateTeam,
 } from '@/features/teams/actions';
 import { InningsInput, SeasonPicker } from '@/features/teams/components';
-import { useActiveSeason, useOpponents, useSeasons } from '@/features/teams/hooks';
+import { useActiveSeason, useOpponents, useOurTeam, useSeasons } from '@/features/teams/hooks';
+import { useTable } from '@/data/store';
 import { OpponentChooser, resolveChoice, useOpponentSummaries } from '@/features/teams/OpponentChooser';
 import { seasonForDate } from './logic';
 
@@ -41,6 +46,14 @@ export function GameFormScreen({
 }) {
   const existing = useRecord('games', gameId);
   const opponents = useOpponents();
+  const us = useOurTeam();
+  const teams = useTable('teams');
+  const [gameType, setGameType] = useState<GameType>(existing?.gameType ?? 'game');
+  const scrimmage = gameType === 'scrimmage';
+  const squad =
+    (existing?.gameType === 'scrimmage' ? teams.find((t) => t.id === existing.opponentId) : undefined) ??
+    teams.find((t) => !!us && t.scrimmageOf === us.id);
+  const [squadName, setSquadName] = useState(squad?.name ?? 'Squad B');
   const seasons = useSeasons();
   const active = useActiveSeason();
 
@@ -81,13 +94,22 @@ export function GameFormScreen({
     if (!isISODate(date)) return notify('Check the date', 'Use the format YYYY-MM-DD, for example 2027-03-14.');
     const t = normalizeTime(time);
     if (t === null) return notify('Check the time', 'Use a time like 4:30 PM, or leave it blank.');
-    const choice = resolveChoice(summaries, oppQuery, opponentId);
-    if (!choice.opponentId && !choice.newName)
-      return notify('Opponent needed', 'Pick a saved opponent or type a new name.');
-    // A rematch reuses the saved team, so its roster and stats carry over.
-    const oppId = choice.opponentId ?? createOpponent({ name: choice.newName! }).id;
+    let oppId = existing?.opponentId ?? '';
+    if (!scrimmage) {
+      const choice = resolveChoice(summaries, oppQuery, opponentId);
+      if (!choice.opponentId && !choice.newName)
+        return notify('Opponent needed', 'Pick a saved opponent or type a new name.');
+      // A rematch reuses the saved team, so its roster and stats carry over.
+      oppId = choice.opponentId ?? createOpponent({ name: choice.newName! }).id;
+    }
+    const nameSquad = (id: Id) => {
+      const name = squadName.trim();
+      const team = teams.find((t) => t.id === id);
+      if (name && team && team.name !== name) updateTeam(id, { name, notes: team.notes });
+    };
     const input = {
       opponentId: oppId,
+      gameType,
       date,
       time: t || undefined,
       homeAway,
@@ -98,34 +120,78 @@ export function GameFormScreen({
     };
     if (existing) {
       updateGame(existing.id, input);
+      if (scrimmage) nameSquad(existing.opponentId);
       router.back();
     } else {
       const g = scheduleGame(input);
+      if (scrimmage) nameSquad(g.opponentId);
       router.replace(`/schedule/${g.id}`);
     }
   };
 
   return (
     <Screen>
-      <Stack.Screen options={{ title: existing ? 'Edit game' : 'Schedule game' }} />
-      <Text style={st.section}>Who are you playing?</Text>
-      <OpponentChooser
-        query={oppQuery}
-        onQuery={setOppQuery}
-        picked={opponentId}
-        onPick={setOpponentId}
-        autoFocus={!existing && !opponentParam}
+      <Stack.Screen
+        options={{
+          title: existing ? (scrimmage ? 'Edit scrimmage' : 'Edit game') : 'Add game or scrimmage',
+        }}
       />
-      <View style={{ height: 12 }} />
-      <Segmented
-        label="We are"
-        value={homeAway}
-        onChange={setHomeAway}
-        options={[
-          { value: 'home', label: 'Home' },
-          { value: 'away', label: 'Away' },
-        ]}
-      />
+      {existing ? null : (
+        <Segmented
+          value={gameType}
+          onChange={setGameType}
+          options={[
+            { value: 'game', label: 'Game' },
+            { value: 'scrimmage', label: 'Scrimmage' },
+          ]}
+        />
+      )}
+      {scrimmage ? (
+        <>
+          <Text style={st.section}>Intrasquad scrimmage</Text>
+          <Text style={[ui.hint, { marginBottom: 14 }]}>
+            Both squads come from your roster. Every at-bat and pitch counts in your players&apos; stats, marked as
+            scrimmage so you can filter it in or out. Scrimmages don&apos;t count toward your record.
+          </Text>
+          <Field
+            label="Other squad's name"
+            value={squadName}
+            onChangeText={setSquadName}
+            placeholder="Squad B"
+            hint={`Your first squad shows as ${us?.name ?? 'your team'}.`}
+          />
+          <Segmented
+            label={`${us?.name ?? 'Your first squad'} is`}
+            value={homeAway}
+            onChange={setHomeAway}
+            options={[
+              { value: 'home', label: 'Home' },
+              { value: 'away', label: 'Away' },
+            ]}
+          />
+        </>
+      ) : (
+        <>
+          <Text style={st.section}>Who are you playing?</Text>
+          <OpponentChooser
+            query={oppQuery}
+            onQuery={setOppQuery}
+            picked={opponentId}
+            onPick={setOpponentId}
+            autoFocus={!existing && !opponentParam}
+          />
+          <View style={{ height: 12 }} />
+          <Segmented
+            label="We are"
+            value={homeAway}
+            onChange={setHomeAway}
+            options={[
+              { value: 'home', label: 'Home' },
+              { value: 'away', label: 'Away' },
+            ]}
+          />
+        </>
+      )}
       <Field label="Date" value={date} onChangeText={onDate} placeholder="YYYY-MM-DD" hint="YYYY-MM-DD" />
       <Field label="Start time (optional)" value={time} onChangeText={setTime} placeholder="4:30 PM" />
       <Field label="Location (optional)" value={location} onChangeText={setLocation} placeholder="Field name" />
@@ -164,16 +230,20 @@ export function GameFormScreen({
       )}
       <Field label="Notes (optional)" value={notes} onChangeText={setNotes} multiline />
       <ButtonRow>
-        <Button label={existing ? 'Save' : 'Add to schedule'} onPress={save} testID="save-game" />
+        <Button
+          label={existing ? 'Save' : scrimmage ? 'Add scrimmage' : 'Add to schedule'}
+          onPress={save}
+          testID="save-game"
+        />
         <Button label="Cancel" kind="secondary" onPress={() => router.back()} />
       </ButtonRow>
       {existing && canDeleteGame(existing.id) ? (
         <View style={{ marginTop: 24 }}>
           <Button
-            label="Delete game"
+            label={scrimmage ? 'Delete scrimmage' : 'Delete game'}
             kind="danger"
             onPress={() =>
-              confirm('Delete game?', 'This removes the game from the schedule. Nothing has been charted yet.', () => {
+              confirm(scrimmage ? 'Delete scrimmage?' : 'Delete game?', 'This removes it from the schedule. Nothing has been charted yet.', () => {
                 deleteGame(existing.id);
                 router.dismissTo('/');
               }, { yesLabel: 'Delete', destructive: true })

@@ -11,6 +11,8 @@ export interface GameLike {
   time?: string;
   opponentId: string;
   seasonId?: string;
+  /** 'scrimmage' games never count toward the record. */
+  gameType?: string;
 }
 
 /** Sort key "YYYY-MM-DD HH:MM" (games with no time sort first that day). */
@@ -45,14 +47,14 @@ export function emptyRecord(): Record {
   return { w: 0, l: 0, t: 0, runsFor: 0, runsAgainst: 0, played: 0 };
 }
 
-/** W-L(-T) record from final games only. */
+/** W-L(-T) record from final games only (scrimmages left out). */
 export function computeRecord<G extends GameLike>(
   games: G[],
   scoreOf: (g: G) => Score | undefined,
 ): Record {
   const r = emptyRecord();
   for (const g of games) {
-    if (g.status !== 'final') continue;
+    if (g.status !== 'final' || g.gameType === 'scrimmage') continue;
     const s = scoreOf(g);
     const o = outcome(s);
     if (!s || !o) continue;
@@ -73,7 +75,7 @@ export function formatRecord(r: Record): string {
 
 /** Current streak from final games, newest first: "W3", "L1", or "". */
 export function streak<G extends GameLike>(games: G[], scoreOf: (g: G) => Score | undefined): string {
-  const finals = sortGames(games.filter((g) => g.status === 'final'), 'desc');
+  const finals = sortGames(games.filter((g) => g.status === 'final' && g.gameType !== 'scrimmage'), 'desc');
   let kind: Outcome | undefined;
   let n = 0;
   for (const g of finals) {
@@ -137,6 +139,12 @@ export function groupByMonth<G extends GameLike>(games: G[]): { title: string; d
 /** "vs" for home, "@" for away, as on most schedules. */
 export function vsAt(homeAway: string): string {
   return homeAway === 'away' ? '@' : 'vs';
+}
+
+/** How a game reads in a list: "vs Tigers", "@ Tigers", or "Scrimmage". */
+export function matchupTitle(g: { homeAway: string; gameType?: string }, opponentName?: string): string {
+  if (g.gameType === 'scrimmage') return 'Scrimmage';
+  return `${vsAt(g.homeAway)} ${opponentName ?? 'Opponent'}`;
 }
 
 /** Which season a date falls in, or the latest season that has started. */

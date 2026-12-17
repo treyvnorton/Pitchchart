@@ -28,7 +28,7 @@ export function opponentSummaries(
   scoreboards: Record<Id, Scoreboard>,
 ): OpponentSummary[] {
   const out = teams
-    .filter((t) => !t.isOurs)
+    .filter((t) => !t.isOurs && !t.scrimmageOf)
     .map((team) => {
       const vs = games.filter((g) => g.opponentId === team.id);
       const last = vs.map(gameKey).sort().pop();

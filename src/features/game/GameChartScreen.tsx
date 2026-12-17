@@ -23,7 +23,7 @@ import {
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { Colors, Paper } from '@/constants/theme';
-import { battingTeamId as battingTeamFor, create, getScoreboard, update } from '@/data/repo';
+import { battingTeamId as battingTeamFor, create, getScoreboard, rosterTeamId, update } from '@/data/repo';
 import { flush, getRecord, getTable, useRecord, useSettings, useTable } from '@/data/store';
 import type { FieldPoint, GameEndReason, Id, PAResult, Pitch, PitchTypeCode, Player } from '@/data/types';
 import {
@@ -331,14 +331,15 @@ export function GameChartScreen({ gameId }: { gameId: string }) {
     flipTo(battingTeamFor(game, next.half));
   };
 
+  // In a scrimmage both squads pick from our roster, and new players join it.
   const teamPlayers = (teamId: Id): Player[] =>
     getTable('players')
-      .filter((p) => p.teamId === teamId && p.active)
+      .filter((p) => p.teamId === rosterTeamId(game, teamId) && p.active)
       .sort((a, b) => (a.lastName || a.firstName).localeCompare(b.lastName || b.firstName));
 
   const addPlayer = (teamId: Id, input: NewPlayerInput, pitcher: boolean): Player =>
     create('players', {
-      teamId,
+      teamId: rosterTeamId(game, teamId),
       firstName: input.firstName,
       lastName: input.lastName,
       number: input.number,

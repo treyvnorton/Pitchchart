@@ -18,6 +18,7 @@ import { HITTER_VIEWS, HitterReports, type HitterView } from './HitterReports';
 import { PITCHER_VIEWS, PitcherReports, type PitcherView } from './PitcherReports';
 import { ChipRow, Empty, SectionTitle, Segmented, StatTable } from './ui';
 import { useDerivedStats } from './useStats';
+import { matchupTitle } from '@/features/schedule/logic';
 import { useAccess } from '@/sync/access';
 
 type Side = 'batting' | 'pitching' | 'games';
@@ -49,9 +50,14 @@ export function TeamStatsView({ teamId, header }: { teamId: string; header?: Rea
   const games = useMemo(() => {
     const seasonOk = (sid?: string) => !filters.seasonIds?.length || filters.seasonIds.includes(sid ?? '');
     return d.data.games
-      .filter((g) => (g.teamId === teamId || g.opponentId === teamId) && seasonOk(g.seasonId))
+      .filter(
+        (g) =>
+          (g.teamId === teamId || g.opponentId === teamId) &&
+          seasonOk(g.seasonId) &&
+          (!filters.gameType || (g.gameType ?? 'game') === filters.gameType),
+      )
       .sort((a, b) => b.date.localeCompare(a.date));
-  }, [d, teamId, filters.seasonIds]);
+  }, [d, teamId, filters.seasonIds, filters.gameType]);
 
   const openPlayer = (id: string) => router.push(`/player/${id}`);
 
@@ -147,13 +153,13 @@ export function TeamStatsView({ teamId, header }: { teamId: string; header?: Rea
             const usRuns = (g.homeAway === 'home') === ours ? ls.home.total : ls.away.total;
             const themRuns = (g.homeAway === 'home') === ours ? ls.away.total : ls.home.total;
             const otherId = ours ? g.opponentId : g.teamId;
-            const res = g.status !== 'final' ? '' : usRuns > themRuns ? 'W' : usRuns < themRuns ? 'L' : 'T';
+            const res = g.status !== 'final' || g.gameType === 'scrimmage' ? '' : usRuns > themRuns ? 'W' : usRuns < themRuns ? 'L' : 'T';
             const isHome = ours ? g.homeAway === 'home' : g.homeAway === 'away';
             return (
               <Pressable key={g.id} style={st.game} onPress={() => router.push(`/stats/game/${g.id}`)}>
                 <View style={{ flex: 1 }}>
                   <Text style={st.gameTitle}>
-                    {isHome ? 'vs' : '@'} {d.teamsById.get(otherId)?.name ?? 'Opponent'}
+                    {matchupTitle({ homeAway: isHome ? 'home' : 'away', gameType: g.gameType }, d.teamsById.get(otherId)?.name)}
                   </Text>
                   <Text style={st.gameSub}>
                     {g.date} · {g.status === 'final' ? 'Final' : g.status.replace('_', ' ')}

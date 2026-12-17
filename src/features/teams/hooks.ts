@@ -1,6 +1,7 @@
 /** Read hooks shared by the team, season, roster and schedule screens. */
 import { useMemo } from 'react';
 
+import { isOpponentTeam } from '@/data/repo';
 import { useSettings, useTable } from '@/data/store';
 import type { Game, Id, Scoreboard, Season, Team } from '@/data/types';
 import { computeRecord, type Record as WLRecord, type Score } from '@/features/schedule/logic';
@@ -35,7 +36,7 @@ export function useActiveSeason(): Season | undefined {
 
 export function useOpponents(): Team[] {
   const teams = useTable('teams');
-  return useMemo(() => teams.filter((t) => !t.isOurs).sort((a, b) => a.name.localeCompare(b.name)), [teams]);
+  return useMemo(() => teams.filter(isOpponentTeam).sort((a, b) => a.name.localeCompare(b.name)), [teams]);
 }
 
 export function scoreFrom(scoreboards: Record<Id, Scoreboard>, g: Game): Score | undefined {

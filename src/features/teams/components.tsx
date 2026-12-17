@@ -8,7 +8,7 @@ import type { Game, Id, Season, Team } from '@/data/types';
 import { batsThrows, formatDay, formatTime } from '@/features/common/format';
 import { Badge, Jersey, ListRow, palette } from '@/features/common/ui';
 import type { RosterRow } from '@/features/roster/logic';
-import { outcome, vsAt, type Score } from '@/features/schedule/logic';
+import { matchupTitle, outcome, type Score } from '@/features/schedule/logic';
 
 /** Horizontal chip row: "All seasons" plus each season. */
 export function SeasonPicker({
@@ -54,6 +54,8 @@ export function GameBadge({ game, score }: { game: Game; score?: Score }) {
   if (game.status === 'final') {
     const o = outcome(score);
     if (!o || !score) return <Badge label="Final" />;
+    // Scrimmages have no winner on the record: just the score.
+    if (game.gameType === 'scrimmage') return <Badge label={`Final ${score.us}-${score.them}`} />;
     return (
       <Badge label={`${o} ${score.us}-${score.them}`} tone={o === 'W' ? 'win' : o === 'L' ? 'loss' : 'neutral'} />
     );
@@ -85,7 +87,7 @@ export function GameRow({
       last={last}
       onPress={() => router.push(`/schedule/${game.id}`)}
       left={<DateBlock date={game.date} />}
-      title={`${vsAt(game.homeAway)} ${opponent?.name ?? 'Opponent'}`}
+      title={matchupTitle(game, opponent?.name)}
       subtitle={bits.join(' · ')}
       right={<GameBadge game={game} score={score} />}
     />

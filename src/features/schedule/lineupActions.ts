@@ -1,5 +1,5 @@
 /** Writes for pre-game setup: starting lineups and starting pitchers. */
-import { create, getScoreboard, setScoreboard, update } from '@/data/repo';
+import { create, getScoreboard, rosterTeamId, setScoreboard, update } from '@/data/repo';
 import { getRecord, getTable, remove, transact } from '@/data/store';
 import type { Id } from '@/data/types';
 import type { DraftLineup } from './lineupLogic';
@@ -21,6 +21,9 @@ export function lineupsLocked(gameId: Id): boolean {
  */
 export function saveStartingLineup(gameId: Id, teamId: Id, draft: DraftLineup): boolean {
   if (lineupsLocked(gameId)) return false;
+  const game = getRecord('games', gameId);
+  // Placeholders belong to whoever's roster fills this side (ours, in a scrimmage).
+  const ownerId = game ? rosterTeamId(game, teamId) : teamId;
   transact(() => {
     remove(
       'lineupSlots',
@@ -33,13 +36,13 @@ export function saveStartingLineup(gameId: Id, teamId: Id, draft: DraftLineup): 
         gameId,
         teamId,
         spot: s.spot,
-        playerId: s.playerId ?? placeholder(teamId, `Batter ${s.spot}`),
+        playerId: s.playerId ?? placeholder(ownerId, `Batter ${s.spot}`),
         position: s.position,
         order: 0,
       });
     }
     const existing = getTable('pitchingAppearances').filter((a) => a.gameId === gameId && a.teamId === teamId);
-    const pitcherId = draft.pitcherId ?? placeholder(teamId, 'Pitcher', ['P']);
+    const pitcherId = draft.pitcherId ?? placeholder(ownerId, 'Pitcher', ['P']);
     const starter = existing.find((a) => a.order === 0);
     if (starter) update('pitchingAppearances', starter.id, { pitcherId });
     else create('pitchingAppearances', { gameId, teamId, pitcherId, enteredInning: 1, order: 0 });

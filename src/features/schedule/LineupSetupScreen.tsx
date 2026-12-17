@@ -73,9 +73,11 @@ export function LineupSetupScreen({ gameId }: { gameId: Id }) {
     const season = rosterRows(players, entries, game.teamId, game.seasonId);
     return season.length ? season : rosterRows(players, entries, game.teamId, null);
   }, [players, entries, game]);
+  // A scrimmage's second squad draws from our roster too; otherwise the opponent's saved roster.
+  const scrimmage = game?.gameType === 'scrimmage';
   const theirRows = useMemo<RosterRow[]>(
-    () => (game ? rosterRows(players, entries, game.opponentId, null) : []),
-    [players, entries, game],
+    () => (game ? (scrimmage ? ourRows : rosterRows(players, entries, game.opponentId, null)) : []),
+    [players, entries, game, scrimmage, ourRows],
   );
 
   const [side, setSide] = useState<Side>('us');
@@ -131,9 +133,9 @@ export function LineupSetupScreen({ gameId }: { gameId: Id }) {
 
   const addNew = (q: QuickPlayer) => {
     if (!picking) return;
-    const pTeam = picking.side === 'us' ? game.teamId : game.opponentId;
+    const ours = picking.side === 'us' || scrimmage;
     // New opponent faces join that team's saved roster; our new players join the game's season.
-    const p = addPlayer(pTeam, q, picking.side === 'us' ? (game.seasonId ?? null) : null);
+    const p = addPlayer(ours ? game.teamId : game.opponentId, q, ours ? (game.seasonId ?? null) : null);
     place(p);
   };
 
@@ -157,6 +159,11 @@ export function LineupSetupScreen({ gameId }: { gameId: Id }) {
     const empty = 2 * 9 - filledCount(drafts.us) - filledCount(drafts.them);
     const anyDup = duplicates(drafts.us).size + duplicates(drafts.them).size > 0;
     if (anyDup) return notify('Same player twice', 'A player is in the batting order more than once.');
+    if (scrimmage) {
+      const ourHitters = new Set(drafts.us.spots.map((x) => x.playerId).filter(Boolean));
+      if (drafts.them.spots.some((x) => x.playerId && ourHitters.has(x.playerId)))
+        return notify('Same player on both squads', 'A hitter is in both batting orders. Pick a different player for one of them.');
+    }
     if (empty > 0 || !drafts.us.pitcherId || !drafts.them.pitcherId) {
       confirm(
         'Some spots are empty',
@@ -168,7 +175,9 @@ export function LineupSetupScreen({ gameId }: { gameId: Id }) {
   };
 
   const pickerRows = picking?.side === 'them' ? theirRows : ourRows;
-  const used = new Set(drafts[picking?.side ?? 'us'].spots.map((s) => s.playerId).filter(Boolean) as Id[]);
+  // In a scrimmage a hitter can't bat for both squads.
+  const usedSides: Side[] = scrimmage ? ['us', 'them'] : [picking?.side ?? 'us'];
+  const used = new Set(usedSides.flatMap((sd) => drafts[sd].spots.map((s) => s.playerId)).filter(Boolean) as Id[]);
   const pitcher = draft.pitcherId ? byId.get(draft.pitcherId) : undefined;
 
   return (
@@ -178,18 +187,21 @@ export function LineupSetupScreen({ gameId }: { gameId: Id }) {
         value={side}
         onChange={setSide}
         options={[
-          { value: 'us', label: us?.shortName || us?.name || 'Us' },
-          { value: 'them', label: opp?.shortName || opp?.name || 'Them' },
+          { value: 'us', label: (scrimmage ? us?.name : us?.shortName || us?.name) || 'Us' },
+          { value: 'them', label: (scrimmage ? opp?.name : opp?.shortName || opp?.name) || 'Them' },
         ]}
       />
       {locked ? (
         <Text style={st.note}>At-bats have been charted, so starting lineups are locked. Use substitutions in the chart.</Text>
       ) : source === 'last' ? (
-        <Text style={st.note}>Filled in from the last game{side === 'them' ? ` against ${opp?.name ?? 'them'}` : ''}. Tap a spot to change it.</Text>
+        <Text style={st.note}>
+          Filled in from the last {scrimmage && side === 'them' ? 'scrimmage' : 'game'}
+          {side === 'them' && !scrimmage ? ` against ${opp?.name ?? 'them'}` : ''}. Tap a spot to change it.
+        </Text>
       ) : null}
       {rows.length === 0 ? (
         <Text style={st.note}>
-          {side === 'us'
+          {side === 'us' || scrimmage
             ? 'Your roster is empty. Add players in the Roster tab, or use + New player when picking.'
             : `No saved roster for ${opp?.name ?? 'this team'} yet. Use + New player as you fill each spot; they are saved for next time.`}
         </Text>

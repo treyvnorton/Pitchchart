@@ -42,3 +42,11 @@ building it (marked **Assumption**) for review.
 9. **Our players default to the active season** when added from anywhere except a specific season view.
 10. **Pitch types can be turned off in Settings;** the chart work stream decides whether its pop-up honors that.
 11. **Not built yet:** backup and CSV export, staff accounts, per-pitcher pitch type subsets.
+
+## Scrimmages
+
+- **+ Add game or scrimmage** opens one form with a Game / Scrimmage slider at the top.
+- A scrimmage's second squad is a hidden team (`Team.scrimmageOf` = our team id), shared by every scrimmage and renamable from the form ("Squad B" by default). It never shows up as an opponent, in opponent filters or scouting.
+- Both squads pick from our roster; new players and placeholders added for either squad join our roster. A hitter can't be in both batting orders.
+- Games are tagged with `Game.gameType = 'scrimmage'`. Every at-bat and pitch counts in the players' stats and in our team totals (both squads). The stats filter bar has a game type dropdown: Games + scrimmages (default), Games only, Scrimmages only.
+- **Assumption:** scrimmages never count toward the W-L record or streak, and "Use last game's order" only looks at the same kind of game.

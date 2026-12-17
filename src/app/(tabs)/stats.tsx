@@ -17,7 +17,7 @@ export default function StatsScreen() {
   const games = useTable('games');
   const ourTeam = useMemo(() => teams.find((t) => t.isOurs), [teams]);
   const opponents = useMemo(
-    () => teams.filter((t) => !t.isOurs && games.some((g) => g.opponentId === t.id)).sort((a, b) => a.name.localeCompare(b.name)),
+    () => teams.filter((t) => !t.isOurs && !t.scrimmageOf && games.some((g) => g.opponentId === t.id)).sort((a, b) => a.name.localeCompare(b.name)),
     [teams, games],
   );
   const sample = useMemo(() => games.some((g) => g.id.startsWith('sample-')), [games]);

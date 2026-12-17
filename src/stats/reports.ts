@@ -63,17 +63,25 @@ export function pitcherRows(d: DerivedData, playerId: string, f: StatFilters) {
   return { player, pas, pitches };
 }
 
+/**
+ * Rows that belong to a team. In a scrimmage both squads are the host team's
+ * players, so the host team's totals take in both sides.
+ */
+function onTeam(r: { game: { teamId: string; gameType?: string }; }, sideTeamId: string, teamId: string) {
+  return sideTeamId === teamId || (r.game.gameType === 'scrimmage' && r.game.teamId === teamId);
+}
+
 export function teamBattingRows(d: DerivedData, teamId: string, f: StatFilters) {
   return {
-    pas: filterPAs(d.paRows.filter((r) => r.battingTeamId === teamId), f, d, 'batting', teamId),
-    pitches: filterPitches(d.pitchRows.filter((r) => r.battingTeamId === teamId), f, d, 'batting', teamId),
+    pas: filterPAs(d.paRows.filter((r) => onTeam(r, r.battingTeamId, teamId)), f, d, 'batting', teamId),
+    pitches: filterPitches(d.pitchRows.filter((r) => onTeam(r, r.battingTeamId, teamId)), f, d, 'batting', teamId),
   };
 }
 
 export function teamPitchingRows(d: DerivedData, teamId: string, f: StatFilters) {
   return {
-    pas: filterPAs(d.paRows.filter((r) => r.pitchingTeamId === teamId), f, d, 'pitching', teamId),
-    pitches: filterPitches(d.pitchRows.filter((r) => r.pitchingTeamId === teamId), f, d, 'pitching', teamId),
+    pas: filterPAs(d.paRows.filter((r) => onTeam(r, r.pitchingTeamId, teamId)), f, d, 'pitching', teamId),
+    pitches: filterPitches(d.pitchRows.filter((r) => onTeam(r, r.pitchingTeamId, teamId)), f, d, 'pitching', teamId),
   };
 }
 

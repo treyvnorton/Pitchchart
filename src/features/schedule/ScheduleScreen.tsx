@@ -73,7 +73,7 @@ export function ScheduleScreen() {
       />
       <ButtonRow>
         <Button
-          label="+ Schedule game"
+          label="+ Add game or scrimmage"
           testID="schedule-game"
           onPress={() => router.push({ pathname: '/schedule/edit', params: seasonId ? { seasonId } : {} })}
         />

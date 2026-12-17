@@ -27,6 +27,9 @@ export interface Team extends BaseRecord {
   shortName: string;
   /** true for our own team; every other team is an opponent we built by hand. */
   isOurs: boolean;
+  /** Set on the hidden second squad used for intrasquad scrimmages: the id of
+   * the team whose players fill both sides. Never listed as an opponent. */
+  scrimmageOf?: Id;
   notes?: string;
 }
 
@@ -81,13 +84,18 @@ export type GameStatus = 'scheduled' | 'in_progress' | 'final';
 /** Why a game ended: played out, or called early. */
 export type GameEndReason = 'complete' | 'mercy' | 'rain' | 'darkness' | 'time_limit' | 'forfeit' | 'other';
 export type HomeAway = 'home' | 'away';
+/** A real game against an opponent, or an intrasquad scrimmage (our players on both sides). */
+export type GameType = 'game' | 'scrimmage';
 export type Half = 'top' | 'bottom';
 
 export interface Game extends BaseRecord {
   seasonId?: Id;
   /** Our team. */
   teamId: Id;
+  /** The other side. In a scrimmage, the hidden second squad (Team.scrimmageOf). */
   opponentId: Id;
+  /** Missing means 'game' (every game saved before scrimmages existed). */
+  gameType?: GameType;
   date: string; // YYYY-MM-DD
   time?: string; // HH:mm, optional
   /** Whether WE are home or away. */

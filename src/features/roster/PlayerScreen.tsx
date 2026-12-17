@@ -15,7 +15,7 @@ import { Badge, Button, ButtonRow, Card, EmptyState, Jersey, ListRow, Screen, Se
 import { PlayerStatsSection } from '@/features/stats/PlayerStatsSection';
 import { addToSeason, removeFromSeason, setPlayerActive } from '@/features/teams/actions';
 import { useActiveSeason, useSeasons, useTeamsById } from '@/features/teams/hooks';
-import { vsAt } from '@/features/schedule/logic';
+import { matchupTitle } from '@/features/schedule/logic';
 
 const BATS = { L: 'Left', R: 'Right', S: 'Switch' } as const;
 const THROWS = { L: 'Left', R: 'Right' } as const;
@@ -134,7 +134,7 @@ export function PlayerScreen({ playerId }: { playerId: Id }) {
             <ListRow
               key={g.id}
               last={i === arr.length - 1}
-              title={`${vsAt(g.homeAway)} ${teams.get(g.opponentId)?.name ?? 'Opponent'}`}
+              title={matchupTitle(g, teams.get(g.opponentId)?.name)}
               subtitle={formatDay(g.date)}
               onPress={() => router.push(`/schedule/${g.id}`)}
             />
