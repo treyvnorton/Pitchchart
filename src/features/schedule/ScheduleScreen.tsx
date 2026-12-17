@@ -10,9 +10,9 @@ import { View } from 'react-native';
 import { useSettings, useTable } from '@/data/store';
 import type { Game, Id } from '@/data/types';
 import { Button, ButtonRow, Card, EmptyState, Screen, SectionHeader, StatTiles, Title } from '@/features/common/ui';
-import { quickCreateGame } from '@/features/game/setup';
 import { GameRow, SeasonPicker } from '@/features/teams/components';
 import { scoreFrom, useActiveSeason, useOurTeam, useSeasons, useTeamsById } from '@/features/teams/hooks';
+import { QuickStartSheet } from './QuickStartSheet';
 import { computeRecord, formatRecord, splitSchedule, streak } from './logic';
 
 export function ScheduleScreen() {
@@ -20,6 +20,7 @@ export function ScheduleScreen() {
   const seasons = useSeasons();
   const active = useActiveSeason();
   const [picked, setPicked] = useState<Id | null | undefined>(undefined);
+  const [quickOpen, setQuickOpen] = useState(false);
   const seasonId = picked === undefined ? (active?.id ?? null) : picked;
   const games = useTable('games');
   const { scoreboards, setupDone } = useSettings();
@@ -76,14 +77,7 @@ export function ScheduleScreen() {
           testID="schedule-game"
           onPress={() => router.push({ pathname: '/schedule/edit', params: seasonId ? { seasonId } : {} })}
         />
-        <Button
-          label="Quick start"
-          kind="secondary"
-          onPress={() => {
-            const g = quickCreateGame();
-            router.push(`/game/${g.id}`);
-          }}
-        />
+        <Button label="Quick start" kind="secondary" testID="quick-start" onPress={() => setQuickOpen(true)} />
       </ButtonRow>
       {shown.length === 0 ? (
         <View style={{ marginTop: 20 }}>
@@ -104,6 +98,7 @@ export function ScheduleScreen() {
           {list('Results', sections.results)}
         </>
       )}
+      <QuickStartSheet visible={quickOpen} onClose={() => setQuickOpen(false)} />
     </Screen>
   );
 }
