@@ -3,7 +3,7 @@
  * The charter taps the next ball or strike box to record a pitch, draws the
  * batted ball on the field, and reads the count and result.
  */
-import { useRef, useState, type ComponentRef } from 'react';
+import { useEffect, useRef, useState, type ComponentRef } from 'react';
 import { Pressable, ScrollView, StyleSheet, Text, View, type GestureResponderEvent } from 'react-native';
 import Svg from 'react-native-svg';
 
@@ -141,12 +141,26 @@ export function ZoomedSquare(props: ZoomedSquareProps) {
   // Pitch strip: one column per pitch. The pitch type is written in the
   // BALL row or the STRIKE row; tapping a row in the next column records it.
   const stripRef = useRef<ComponentRef<typeof ScrollView>>(null);
+  const stripWidth = useRef(0);
+  // Keep the next open pitch column in view without hiding the BALL / STRIKE
+  // labels: scroll only as far as that column needs, never past it.
+  const keepNextColumnInView = () => {
+    if (!stripWidth.current) return;
+    const needed = STRIP_LABEL + (sq.pitches.length + 1) * CELL;
+    stripRef.current?.scrollTo({ x: Math.max(0, needed - stripWidth.current), animated: false });
+  };
+  // A new pitch doesn't change the strip's size until it outgrows 10 columns.
+  useEffect(keepNextColumnInView, [sq.pitches.length]);
   const isBall = (p: Pitch) => p.result === 'B' || p.result === 'HB';
   const stripView = (
     <ScrollView
       horizontal
       ref={stripRef}
-      onContentSizeChange={() => stripRef.current?.scrollToEnd({ animated: false })}
+      onLayout={(e) => {
+        stripWidth.current = e.nativeEvent.layout.width;
+        keepNextColumnInView();
+      }}
+      onContentSizeChange={keepNextColumnInView}
       style={{ flexGrow: 0 }}
       contentContainerStyle={{ flexDirection: 'row' }}>
       <View>
@@ -285,6 +299,7 @@ export function ZoomedSquare(props: ZoomedSquareProps) {
 }
 
 const CELL = 52;
+const STRIP_LABEL = 62;
 const styles = StyleSheet.create({
   paper: { backgroundColor: '#fff' },
   headerRow: { flexDirection: 'row', alignItems: 'center', gap: 14, backgroundColor: Paper.rowShade, padding: 10, borderRadius: 4 },
@@ -297,7 +312,7 @@ const styles = StyleSheet.create({
   subTag: { fontSize: 11, fontWeight: '800', color: Paper.pen, borderWidth: 1, borderColor: Paper.pen, borderRadius: 6, paddingHorizontal: 5 },
   big: { fontSize: 26, fontWeight: '800', color: Paper.ink },
   stripHeadCell: { height: 20, width: CELL, backgroundColor: Paper.shade, borderRightWidth: 0.5, borderColor: Paper.line, alignItems: 'center', justifyContent: 'center' },
-  stripLabelCell: { height: CELL, width: 62, borderBottomWidth: 0.5, borderColor: Paper.line, alignItems: 'center', justifyContent: 'center' },
+  stripLabelCell: { height: CELL, width: STRIP_LABEL, borderBottomWidth: 0.5, borderColor: Paper.line, alignItems: 'center', justifyContent: 'center' },
   pr: { fontWeight: '800', fontSize: 12, color: Paper.ink, letterSpacing: 0.5 },
   stripNum: { fontSize: 10, color: Paper.line, fontWeight: '600' },
   stripCell: { height: CELL, width: CELL, borderRightWidth: 0.5, borderBottomWidth: 0.5, borderColor: Paper.line, alignItems: 'center', justifyContent: 'center' },
