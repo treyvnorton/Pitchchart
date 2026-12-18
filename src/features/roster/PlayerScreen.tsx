@@ -16,6 +16,7 @@ import { PlayerStatsSection } from '@/features/stats/PlayerStatsSection';
 import { addToSeason, removeFromSeason, setPlayerActive } from '@/features/teams/actions';
 import { useActiveSeason, useSeasons, useTeamsById } from '@/features/teams/hooks';
 import { matchupTitle } from '@/features/schedule/logic';
+import { BullpenList } from '@/features/bullpen/BullpenList';
 
 const BATS = { L: 'Left', R: 'Right', S: 'Switch' } as const;
 const THROWS = { L: 'Left', R: 'Right' } as const;
@@ -29,6 +30,8 @@ export function PlayerScreen({ playerId }: { playerId: Id }) {
   const games = useTable('games');
   const slots = useTable('lineupSlots');
   const apps = useTable('pitchingAppearances');
+  const bullpens = useTable('bullpens');
+  const hasBullpens = bullpens.some((b) => b.pitcherId === playerId);
   const teams = useTeamsById();
 
   const myEntries = useMemo(() => entries.filter((e) => e.playerId === playerId), [entries, playerId]);
@@ -102,6 +105,13 @@ export function PlayerScreen({ playerId }: { playerId: Id }) {
       <Card>
         <PlayerStatsSection playerId={p.id} teamId={team.id} />
       </Card>
+
+      {team.isOurs && hasBullpens ? (
+        <>
+          <BullpenList pitcherId={p.id} max={5} />
+          <Button label="Bullpen report" kind="ghost" onPress={() => router.push(`/stats/bullpen/${p.id}`)} />
+        </>
+      ) : null}
 
       {team.isOurs ? (
         <>

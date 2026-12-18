@@ -4,13 +4,17 @@
  * home or away, location, innings, season.
  * Scrimmage: our players fill both squads (the other squad is a hidden team
  * that draws from our roster), so there is no opponent to pick.
+ * Bullpen: one of our pitchers with no hitter; opens the bullpen chart.
  */
 import { router, Stack } from 'expo-router';
 import { useState } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 
 import { useRecord } from '@/data/store';
-import type { GameType, HomeAway, Id } from '@/data/types';
+import type { GameType, HomeAway, Id, Player } from '@/data/types';
+import { playerName } from '@/data/repo';
+import { startBullpen } from '@/features/bullpen/actions';
+import { rosterRows } from '@/features/roster/logic';
 import { confirm, notify } from '@/features/common/confirm';
 import { isISODate, normalizeTime, todayISO } from '@/features/common/format';
 import { Button, ButtonRow, Field, Screen, Segmented, palette, styles as ui } from '@/features/common/ui';
@@ -48,8 +52,14 @@ export function GameFormScreen({
   const opponents = useOpponents();
   const us = useOurTeam();
   const teams = useTable('teams');
-  const [gameType, setGameType] = useState<GameType>(existing?.gameType ?? 'game');
-  const scrimmage = gameType === 'scrimmage';
+  const [kind, setKind] = useState<GameType | 'bullpen'>(existing?.gameType ?? 'game');
+  const gameType: GameType = kind === 'scrimmage' ? 'scrimmage' : 'game';
+  const scrimmage = kind === 'scrimmage';
+  const bullpen = kind === 'bullpen';
+  const players = useTable('players');
+  const entries = useTable('rosterEntries');
+  const [pitcherId, setPitcherId] = useState<Id | undefined>();
+  const [showAll, setShowAll] = useState(false);
   const squad =
     (existing?.gameType === 'scrimmage' ? teams.find((t) => t.id === existing.opponentId) : undefined) ??
     teams.find((t) => !!us && t.scrimmageOf === us.id);
@@ -81,6 +91,16 @@ export function GameFormScreen({
   };
   const [notes, setNotes] = useState(existing?.notes ?? '');
 
+  // Bullpen pitchers: the season roster (or everyone), players listed as P first.
+  const roster = (() => {
+    if (!us) return [];
+    const season = rosterRows(players, entries, us.id, seasonId);
+    return (season.length ? season : rosterRows(players, entries, us.id, null)).map((r) => r.player);
+  })();
+  const isP = (p: Player) => p.positions.includes('P');
+  const pitcherChoices = showAll || !roster.some(isP) ? [...roster].sort((a, b) => Number(isP(b)) - Number(isP(a))) : roster.filter(isP);
+  const hiddenCount = roster.length - pitcherChoices.length;
+
   const onDate = (v: string) => {
     setDate(v);
     // Follow the date into the matching season unless the coach picked one.
@@ -92,6 +112,12 @@ export function GameFormScreen({
 
   const save = () => {
     if (!isISODate(date)) return notify('Check the date', 'Use the format YYYY-MM-DD, for example 2027-03-14.');
+    if (bullpen) {
+      if (!pitcherId) return notify('Pick a pitcher', 'Tap the pitcher throwing this bullpen.');
+      const b = startBullpen({ pitcherId, date, seasonId: seasonId ?? undefined, notes });
+      router.replace(`/bullpen/${b.id}`);
+      return;
+    }
     const t = normalizeTime(time);
     if (t === null) return notify('Check the time', 'Use a time like 4:30 PM, or leave it blank.');
     let oppId = existing?.opponentId ?? '';
@@ -133,20 +159,57 @@ export function GameFormScreen({
     <Screen>
       <Stack.Screen
         options={{
-          title: existing ? (scrimmage ? 'Edit scrimmage' : 'Edit game') : 'Add game or scrimmage',
+          title: existing ? (scrimmage ? 'Edit scrimmage' : 'Edit game') : 'Add game, scrimmage or bullpen',
         }}
       />
       {existing ? null : (
         <Segmented
-          value={gameType}
-          onChange={setGameType}
+          value={kind}
+          onChange={setKind}
           options={[
             { value: 'game', label: 'Game' },
             { value: 'scrimmage', label: 'Scrimmage' },
+            { value: 'bullpen', label: 'Bullpen' },
           ]}
         />
       )}
-      {scrimmage ? (
+      {bullpen ? (
+        <>
+          <Text style={st.section}>Bullpen</Text>
+          <Text style={[ui.hint, { marginBottom: 14 }]}>
+            A pitcher with no hitter: tap Ball or Strike under each pitch type. Strike % and pitch mix go to the
+            pitcher&apos;s page, separate from game stats.
+          </Text>
+          <Text style={ui.label}>Pitcher</Text>
+          <View style={st.chips}>
+            {pitcherChoices.map((p) => {
+              const on = p.id === pitcherId;
+              return (
+                <Pressable
+                  key={p.id}
+                  testID={`bullpen-pitcher-${p.id}`}
+                  onPress={() => setPitcherId(p.id)}
+                  style={[st.chip, on && st.chipOn]}>
+                  <Text style={[st.chipLabel, on && { color: '#fff' }]}>
+                    {p.number ? `#${p.number} ` : ''}
+                    {playerName(p)}
+                  </Text>
+                </Pressable>
+              );
+            })}
+          </View>
+          {!showAll && hiddenCount > 0 ? (
+            <Pressable onPress={() => setShowAll(true)}>
+              <Text style={[ui.hint, { color: palette.accent, marginBottom: 14 }]}>
+                Show {hiddenCount} more player{hiddenCount === 1 ? '' : 's'} (not listed as P)
+              </Text>
+            </Pressable>
+          ) : null}
+          {pitcherChoices.length === 0 ? (
+            <Text style={[ui.hint, { marginBottom: 14 }]}>No players on your roster yet. Add them in the Roster tab.</Text>
+          ) : null}
+        </>
+      ) : scrimmage ? (
         <>
           <Text style={st.section}>Intrasquad scrimmage</Text>
           <Text style={[ui.hint, { marginBottom: 14 }]}>
@@ -193,6 +256,8 @@ export function GameFormScreen({
         </>
       )}
       <Field label="Date" value={date} onChangeText={onDate} placeholder="YYYY-MM-DD" hint="YYYY-MM-DD" />
+      {bullpen ? null : (
+        <>
       <Field label="Start time (optional)" value={time} onChangeText={setTime} placeholder="4:30 PM" />
       <Field label="Location (optional)" value={location} onChangeText={setLocation} placeholder="Field name" />
       <InningsInput
@@ -208,6 +273,8 @@ export function GameFormScreen({
             : `The season is set to ${seasonInnings(seasonId)}; this game is different.`
         }
       />
+        </>
+      )}
       {seasons.length ? (
         <>
           <Text style={ui.label}>Season</Text>
@@ -231,7 +298,7 @@ export function GameFormScreen({
       <Field label="Notes (optional)" value={notes} onChangeText={setNotes} multiline />
       <ButtonRow>
         <Button
-          label={existing ? 'Save' : scrimmage ? 'Add scrimmage' : 'Add to schedule'}
+          label={existing ? 'Save' : bullpen ? 'Start bullpen' : scrimmage ? 'Add scrimmage' : 'Add to schedule'}
           onPress={save}
           testID="save-game"
         />
@@ -257,4 +324,8 @@ export function GameFormScreen({
 
 const st = StyleSheet.create({
   section: { fontSize: 17, fontWeight: '700', color: palette.ink, marginBottom: 10 },
+  chips: { flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginBottom: 14 },
+  chip: { paddingHorizontal: 12, paddingVertical: 8, borderRadius: 18, borderWidth: 1, borderColor: palette.line, backgroundColor: palette.card },
+  chipOn: { backgroundColor: palette.accent, borderColor: palette.accent },
+  chipLabel: { fontSize: 15, color: palette.ink, fontWeight: '600' },
 });

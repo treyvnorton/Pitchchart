@@ -288,7 +288,8 @@ export function playerHasGameData(id: Id): boolean {
   return (
     getTable('lineupSlots').some((s) => s.playerId === id) ||
     getTable('pitchingAppearances').some((a) => a.pitcherId === id) ||
-    getTable('plateAppearances').some((pa) => pa.batterId === id || pa.pitcherId === id)
+    getTable('plateAppearances').some((pa) => pa.batterId === id || pa.pitcherId === id) ||
+    getTable('bullpens').some((b) => b.pitcherId === id)
   );
 }
 

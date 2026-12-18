@@ -10,6 +10,7 @@ import { View } from 'react-native';
 import { useSettings, useTable } from '@/data/store';
 import type { Game, Id } from '@/data/types';
 import { Button, ButtonRow, Card, EmptyState, Screen, SectionHeader, StatTiles, Title } from '@/features/common/ui';
+import { BullpenList } from '@/features/bullpen/BullpenList';
 import { GameRow, SeasonPicker } from '@/features/teams/components';
 import { scoreFrom, useActiveSeason, useOurTeam, useSeasons, useTeamsById } from '@/features/teams/hooks';
 import { QuickStartSheet } from './QuickStartSheet';
@@ -73,7 +74,7 @@ export function ScheduleScreen() {
       />
       <ButtonRow>
         <Button
-          label="+ Add game or scrimmage"
+          label="+ Add game, scrimmage or bullpen"
           testID="schedule-game"
           onPress={() => router.push({ pathname: '/schedule/edit', params: seasonId ? { seasonId } : {} })}
         />
@@ -98,6 +99,7 @@ export function ScheduleScreen() {
           {list('Results', sections.results)}
         </>
       )}
+      <BullpenList seasonId={seasonId} />
       <QuickStartSheet visible={quickOpen} onClose={() => setQuickOpen(false)} />
     </Screen>
   );

@@ -259,6 +259,32 @@ export interface Pitch extends BaseRecord {
 }
 
 // ---------------------------------------------------------------------------
+// Bullpens
+// ---------------------------------------------------------------------------
+
+/** A bullpen session: one of our pitchers throwing with no hitter. */
+export interface Bullpen extends BaseRecord {
+  /** Our team. */
+  teamId: Id;
+  pitcherId: Id;
+  seasonId?: Id;
+  date: string; // YYYY-MM-DD
+  status: 'in_progress' | 'final';
+  notes?: string;
+}
+
+/** One bullpen pitch: just its type and whether it was a strike. */
+export interface BullpenPitch extends BaseRecord {
+  bullpenId: Id;
+  /** Copied from the bullpen for easy filtering. */
+  pitcherId: Id;
+  /** 1-based order within the session. */
+  number: number;
+  type: PitchTypeCode;
+  strike: boolean;
+}
+
+// ---------------------------------------------------------------------------
 // Table registry used by the store
 // ---------------------------------------------------------------------------
 
@@ -272,6 +298,8 @@ export interface Tables {
   pitchingAppearances: PitchingAppearance;
   plateAppearances: PlateAppearance;
   pitches: Pitch;
+  bullpens: Bullpen;
+  bullpenPitches: BullpenPitch;
 }
 
 export type TableName = keyof Tables;
@@ -286,6 +314,8 @@ export const TABLE_NAMES: TableName[] = [
   'pitchingAppearances',
   'plateAppearances',
   'pitches',
+  'bullpens',
+  'bullpenPitches',
 ];
 
 /** Small key/value settings (pitch type list, scoreboards, app settings). */
