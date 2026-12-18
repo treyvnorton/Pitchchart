@@ -9,12 +9,13 @@
  * - Nothing that has charted pitches is deleted; players are deactivated and
  *   games keep their data.
  */
-import { create, ensureOurTeam, getScoreboard, setScoreboard, update } from '@/data/repo';
+import { create, ensureOurTeam, ensureScrimmageSquad, getScoreboard, setScoreboard, update } from '@/data/repo';
 import { getRecord, getSettings, getTable, remove, transact, updateSettings } from '@/data/store';
 import type {
   Bats,
   Game,
   GameStatus,
+  GameType,
   HomeAway,
   Id,
   Player,
@@ -287,7 +288,8 @@ export function playerHasGameData(id: Id): boolean {
   return (
     getTable('lineupSlots').some((s) => s.playerId === id) ||
     getTable('pitchingAppearances').some((a) => a.pitcherId === id) ||
-    getTable('plateAppearances').some((pa) => pa.batterId === id || pa.pitcherId === id)
+    getTable('plateAppearances').some((pa) => pa.batterId === id || pa.pitcherId === id) ||
+    getTable('bullpens').some((b) => b.pitcherId === id)
   );
 }
 
@@ -307,7 +309,10 @@ export function deleteOrDeactivatePlayer(id: Id): 'deleted' | 'deactivated' {
 // Games -----------------------------------------------------------------------
 
 export interface GameInput {
+  /** Ignored for scrimmages: the other side is our hidden second squad. */
   opponentId: Id;
+  /** 'scrimmage' puts our players on both sides; defaults to 'game'. */
+  gameType?: GameType;
   date: string;
   time?: string;
   homeAway: HomeAway;
@@ -322,9 +327,11 @@ export interface GameInput {
 export function scheduleGame(input: GameInput): Game {
   const us = ensureOurTeam();
   const seasonId = input.seasonId ?? getSettings().activeSeasonId;
+  const scrimmage = input.gameType === 'scrimmage';
   return create('games', {
     teamId: us.id,
-    opponentId: input.opponentId,
+    opponentId: scrimmage ? ensureScrimmageSquad(us).id : input.opponentId,
+    gameType: scrimmage ? 'scrimmage' : undefined,
     seasonId,
     date: input.date,
     time: input.time || undefined,
@@ -337,7 +344,10 @@ export function scheduleGame(input: GameInput): Game {
 }
 
 export function updateGame(id: Id, input: Partial<GameInput>): Game | undefined {
-  const patch: Partial<Game> = { ...input };
+  // Game type is set when the game is added; the sides' lineups depend on it.
+  const { gameType: _type, ...rest } = input;
+  const patch: Partial<Game> = { ...rest };
+  if (getRecord('games', id)?.gameType === 'scrimmage') delete patch.opponentId;
   if ('time' in input) patch.time = input.time || undefined;
   if ('location' in input) patch.location = input.location?.trim() || undefined;
   if ('notes' in input) patch.notes = input.notes?.trim() || undefined;

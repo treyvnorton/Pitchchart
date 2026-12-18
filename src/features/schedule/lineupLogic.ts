@@ -39,6 +39,8 @@ export function lineupFromGame(
 /**
  * The most recent other game (before this one, else any) in which this team
  * had a lineup. For an opponent that is the last time we played them.
+ * Games only look back at games, and scrimmages at scrimmages, so a scrimmage's
+ * split squads never seed a real game's order (or the other way round).
  */
 export function lastGameWithLineup(
   games: Game[],
@@ -48,7 +50,9 @@ export function lastGameWithLineup(
 ): Game | undefined {
   const withLineup = new Set(slots.filter((s) => s.teamId === teamId).map((s) => s.gameId));
   const candidates = games
-    .filter((g) => g.id !== current.id && withLineup.has(g.id))
+    .filter(
+      (g) => g.id !== current.id && withLineup.has(g.id) && (g.gameType ?? 'game') === (current.gameType ?? 'game'),
+    )
     .sort((a, b) => gameKey(b).localeCompare(gameKey(a)));
   const ck = gameKey(current);
   return candidates.find((g) => gameKey(g) <= ck) ?? candidates[0];

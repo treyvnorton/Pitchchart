@@ -63,7 +63,17 @@ export function runnersMatch(key: RunnersKey, f: RunnersFilter): boolean {
 
 export type ScoreFilter = 'ahead' | 'tied' | 'behind' | { diff: number };
 
+/** Which kinds of games to count. Unset means games and scrimmages together. */
+export type GameTypeFilter = 'game' | 'scrimmage';
+
+export const GAME_TYPE_LABELS: Record<GameTypeFilter | 'all', string> = {
+  all: 'Games + scrimmages',
+  game: 'Games only',
+  scrimmage: 'Scrimmages only',
+};
+
 export interface StatFilters {
+  gameType?: GameTypeFilter;
   seasonIds?: string[]; // empty / undefined = all seasons (career)
   gameIds?: string[];
   dateFrom?: string;
@@ -103,6 +113,7 @@ function gameMatches(row: PitchRow | PARow, f: StatFilters, d: DerivedData, focu
   const g = row.game;
   if (has(f.seasonIds) && !f.seasonIds.includes(g.seasonId ?? '')) return false;
   if (has(f.gameIds) && !f.gameIds.includes(g.id)) return false;
+  if (f.gameType && (g.gameType ?? 'game') !== f.gameType) return false;
   if (f.dateFrom && g.date < f.dateFrom) return false;
   if (f.dateTo && g.date > f.dateTo) return false;
   if (has(f.opponentTeamIds)) {
@@ -193,6 +204,7 @@ export function describeFilters(f: StatFilters, d: DerivedData): string[] {
       f.seasonIds.map((id) => d.data.seasons.find((s) => s.id === id)?.name ?? id).join(', '),
     );
   } else out.push('All seasons');
+  if (f.gameType) out.push(GAME_TYPE_LABELS[f.gameType]);
   if (has(f.opponentTeamIds))
     out.push('vs ' + f.opponentTeamIds.map((id) => d.teamsById.get(id)?.shortName ?? id).join(', '));
   if (has(f.counts)) out.push('Count ' + f.counts.join(', '));

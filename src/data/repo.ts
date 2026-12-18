@@ -59,6 +59,18 @@ export function ensureOurTeam(): Team {
   return team;
 }
 
+/** True for a team listed as an opponent (not ours, not a scrimmage squad). */
+export function isOpponentTeam(t: Team): boolean {
+  return !t.isOurs && !t.scrimmageOf;
+}
+
+/** The hidden second squad for our team's scrimmages, created on first use. */
+export function ensureScrimmageSquad(ourTeam: Team): Team {
+  const existing = getTable('teams').find((t) => t.scrimmageOf === ourTeam.id);
+  if (existing) return existing;
+  return create('teams', { name: 'Squad B', shortName: 'SQB', isOurs: false, scrimmageOf: ourTeam.id });
+}
+
 export function playerName(p: Player | undefined): string {
   if (!p) return '';
   return [p.firstName, p.lastName].filter(Boolean).join(' ');
@@ -71,6 +83,18 @@ export function playerShortName(p: Player | undefined): string {
 }
 
 // Games -----------------------------------------------------------------------
+
+export function isScrimmage(game: Pick<Game, 'gameType'> | undefined): boolean {
+  return game?.gameType === 'scrimmage';
+}
+
+/**
+ * Whose roster fills a side of a game. In a scrimmage both squads are drawn
+ * from our team, so new players and placeholders join our roster.
+ */
+export function rosterTeamId(game: Game, sideTeamId: Id): Id {
+  return isScrimmage(game) ? game.teamId : sideTeamId;
+}
 
 /** Which team bats in a half inning. */
 export function battingTeamId(game: Game, half: 'top' | 'bottom'): Id {

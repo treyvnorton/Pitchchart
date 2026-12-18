@@ -62,7 +62,7 @@ export function SeasonScreen({ seasonId }: { seasonId: Id }) {
       />
       <ButtonRow>
         {!isActive ? <Button label="Make active" onPress={() => setActiveSeason(season.id)} /> : null}
-        <Button label="Schedule game" kind="secondary" onPress={() => router.push({ pathname: '/schedule/edit', params: { seasonId } })} />
+        <Button label="Add game or scrimmage" kind="secondary" onPress={() => router.push({ pathname: "/schedule/edit", params: { seasonId } })} />
         <Button label="Edit season" kind="secondary" onPress={() => router.push({ pathname: '/season/edit', params: { id: seasonId } })} />
       </ButtonRow>
 

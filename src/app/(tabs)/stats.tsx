@@ -17,9 +17,10 @@ export default function StatsScreen() {
   const games = useTable('games');
   const ourTeam = useMemo(() => teams.find((t) => t.isOurs), [teams]);
   const opponents = useMemo(
-    () => teams.filter((t) => !t.isOurs && games.some((g) => g.opponentId === t.id)).sort((a, b) => a.name.localeCompare(b.name)),
+    () => teams.filter((t) => !t.isOurs && !t.scrimmageOf && games.some((g) => g.opponentId === t.id)).sort((a, b) => a.name.localeCompare(b.name)),
     [teams, games],
   );
+  const hasBullpens = useTable('bullpens').length > 0;
   const sample = useMemo(() => games.some((g) => g.id.startsWith('sample-')), [games]);
 
   const load = () => {
@@ -42,6 +43,12 @@ export default function StatsScreen() {
         teamId={ourTeam.id}
         header={
           <View>
+            {hasBullpens ? (
+              <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={st.opps}>
+                <Text style={st.oppsLabel}>Reports</Text>
+                <Chip label="Bullpen report" onPress={() => router.push('/stats/bullpen')} />
+              </ScrollView>
+            ) : null}
             {access.scouting && opponents.length > 0 && (
               <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={st.opps}>
                 <Text style={st.oppsLabel}>Opponents</Text>

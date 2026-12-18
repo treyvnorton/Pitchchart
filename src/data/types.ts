@@ -27,6 +27,9 @@ export interface Team extends BaseRecord {
   shortName: string;
   /** true for our own team; every other team is an opponent we built by hand. */
   isOurs: boolean;
+  /** Set on the hidden second squad used for intrasquad scrimmages: the id of
+   * the team whose players fill both sides. Never listed as an opponent. */
+  scrimmageOf?: Id;
   notes?: string;
 }
 
@@ -81,13 +84,18 @@ export type GameStatus = 'scheduled' | 'in_progress' | 'final';
 /** Why a game ended: played out, or called early. */
 export type GameEndReason = 'complete' | 'mercy' | 'rain' | 'darkness' | 'time_limit' | 'forfeit' | 'other';
 export type HomeAway = 'home' | 'away';
+/** A real game against an opponent, or an intrasquad scrimmage (our players on both sides). */
+export type GameType = 'game' | 'scrimmage';
 export type Half = 'top' | 'bottom';
 
 export interface Game extends BaseRecord {
   seasonId?: Id;
   /** Our team. */
   teamId: Id;
+  /** The other side. In a scrimmage, the hidden second squad (Team.scrimmageOf). */
   opponentId: Id;
+  /** Missing means 'game' (every game saved before scrimmages existed). */
+  gameType?: GameType;
   date: string; // YYYY-MM-DD
   time?: string; // HH:mm, optional
   /** Whether WE are home or away. */
@@ -251,6 +259,32 @@ export interface Pitch extends BaseRecord {
 }
 
 // ---------------------------------------------------------------------------
+// Bullpens
+// ---------------------------------------------------------------------------
+
+/** A bullpen session: one of our pitchers throwing with no hitter. */
+export interface Bullpen extends BaseRecord {
+  /** Our team. */
+  teamId: Id;
+  pitcherId: Id;
+  seasonId?: Id;
+  date: string; // YYYY-MM-DD
+  status: 'in_progress' | 'final';
+  notes?: string;
+}
+
+/** One bullpen pitch: just its type and whether it was a strike. */
+export interface BullpenPitch extends BaseRecord {
+  bullpenId: Id;
+  /** Copied from the bullpen for easy filtering. */
+  pitcherId: Id;
+  /** 1-based order within the session. */
+  number: number;
+  type: PitchTypeCode;
+  strike: boolean;
+}
+
+// ---------------------------------------------------------------------------
 // Table registry used by the store
 // ---------------------------------------------------------------------------
 
@@ -264,6 +298,8 @@ export interface Tables {
   pitchingAppearances: PitchingAppearance;
   plateAppearances: PlateAppearance;
   pitches: Pitch;
+  bullpens: Bullpen;
+  bullpenPitches: BullpenPitch;
 }
 
 export type TableName = keyof Tables;
@@ -278,6 +314,8 @@ export const TABLE_NAMES: TableName[] = [
   'pitchingAppearances',
   'plateAppearances',
   'pitches',
+  'bullpens',
+  'bullpenPitches',
 ];
 
 /** Small key/value settings (pitch type list, scoreboards, app settings). */

@@ -38,7 +38,9 @@ export function GameReportView({ gameId }: { gameId: string }) {
     <View>
       <View style={st.head}>
         <Text style={st.title}>
-          {game.homeAway === 'home' ? 'vs' : '@'} {opp?.name ?? 'Opponent'}
+          {game.gameType === 'scrimmage'
+            ? `Scrimmage: ${d.teamsById.get(game.teamId)?.name ?? 'Us'} vs ${opp?.name ?? 'Squad B'}`
+            : `${game.homeAway === 'home' ? 'vs' : '@'} ${opp?.name ?? 'Opponent'}`}
         </Text>
         <Text style={st.sub}>
           {game.date}

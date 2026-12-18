@@ -15,6 +15,8 @@ import {
   COUNT_GROUP_LABELS,
   type CountGroup,
   describeFilters,
+  GAME_TYPE_LABELS,
+  type GameTypeFilter,
   type RunnersFilter,
   type ScoreFilter,
   type StatFilters,
@@ -67,6 +69,7 @@ export function FilterBar({
   showOpponent?: boolean;
 }) {
   const [open, setOpen] = useState(false);
+  const [typeOpen, setTypeOpen] = useState(false);
   const seasons = useMemo(() => {
     const used = new Set(d.data.games.map((g) => g.seasonId));
     return [...d.data.seasons]
@@ -77,6 +80,7 @@ export function FilterBar({
     const focus = teamId ?? d.ourTeamId;
     const ids = new Set<Id>();
     for (const g of d.data.games) {
+      if (g.gameType === 'scrimmage') continue;
       if (g.teamId === focus) ids.add(g.opponentId);
       else if (g.opponentId === focus) ids.add(g.teamId);
     }
@@ -84,11 +88,22 @@ export function FilterBar({
   }, [d, teamId]);
 
   const n = activeCount(filters);
-  const summary = describeFilters(filters, d).slice(1).join(' · ');
+  // The season and game type are already on the chips; the line below spells out the rest.
+  const summary = describeFilters(filters, d).slice(filters.gameType ? 2 : 1).join(' · ');
+  const typeOptions: { value: GameTypeFilter | undefined; label: string }[] = [
+    { value: undefined, label: GAME_TYPE_LABELS.all },
+    { value: 'game', label: GAME_TYPE_LABELS.game },
+    { value: 'scrimmage', label: GAME_TYPE_LABELS.scrimmage },
+  ];
 
   return (
     <View>
       <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={st.row}>
+        <Chip
+          label={`${GAME_TYPE_LABELS[filters.gameType ?? 'all']} ▾`}
+          on={!!filters.gameType}
+          onPress={() => setTypeOpen(true)}
+        />
         <Chip
           label="All seasons"
           on={!filters.seasonIds?.length}
@@ -112,10 +127,37 @@ export function FilterBar({
         </Pressable>
       ) : null}
 
+      <Modal visible={typeOpen} transparent animationType="fade" onRequestClose={() => setTypeOpen(false)}>
+        <Pressable style={st.menuBackdrop} onPress={() => setTypeOpen(false)}>
+          <View style={st.menu}>
+            <Text style={st.menuTitle}>Game type</Text>
+            {typeOptions.map((o) => {
+              const on = filters.gameType === o.value;
+              return (
+                <Pressable
+                  key={o.label}
+                  testID={`game-type-${o.value ?? 'all'}`}
+                  style={st.menuItem}
+                  onPress={() => {
+                    onChange({ ...filters, gameType: o.value });
+                    setTypeOpen(false);
+                  }}
+                >
+                  <Text style={[st.menuText, on && st.menuTextOn]}>
+                    {on ? '✓ ' : ''}
+                    {o.label}
+                  </Text>
+                </Pressable>
+              );
+            })}
+          </View>
+        </Pressable>
+      </Modal>
+
       <Modal visible={open} animationType="slide" presentationStyle="pageSheet" onRequestClose={() => setOpen(false)}>
         <SafeAreaView style={{ flex: 1 }} edges={['top', 'bottom']}>
           <View style={st.header}>
-            <Pressable onPress={() => onChange({ seasonIds: filters.seasonIds })}>
+            <Pressable onPress={() => onChange({ seasonIds: filters.seasonIds, gameType: filters.gameType })}>
               <Text style={st.headerBtn}>Reset</Text>
             </Pressable>
             <Text style={st.headerTitle}>Filters</Text>
@@ -283,4 +325,10 @@ const st = StyleSheet.create({
   groupTitle: { fontWeight: '700', fontSize: 14, marginBottom: 8 },
   groupSub: { fontWeight: '400', color: Colors.light.textSecondary, fontSize: 12 },
   wrap: { flexDirection: 'row', flexWrap: 'wrap', gap: 6 },
+  menuBackdrop: { flex: 1, backgroundColor: 'rgba(0,0,0,0.25)', justifyContent: 'center', padding: 32 },
+  menu: { backgroundColor: '#fff', borderRadius: 12, paddingVertical: 8 },
+  menuTitle: { fontWeight: '700', fontSize: 15, paddingHorizontal: 16, paddingVertical: 8 },
+  menuItem: { paddingHorizontal: 16, paddingVertical: 12 },
+  menuText: { fontSize: 16 },
+  menuTextOn: { color: Colors.light.accent, fontWeight: '700' },
 });

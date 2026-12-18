@@ -42,3 +42,18 @@ building it (marked **Assumption**) for review.
 9. **Our players default to the active season** when added from anywhere except a specific season view.
 10. **Pitch types can be turned off in Settings;** the chart work stream decides whether its pop-up honors that.
 11. **Not built yet:** backup and CSV export, staff accounts, per-pitcher pitch type subsets.
+
+## Scrimmages
+
+- **+ Add game or scrimmage** opens one form with a Game / Scrimmage slider at the top.
+- A scrimmage's second squad is a hidden team (`Team.scrimmageOf` = our team id), shared by every scrimmage and renamable from the form ("Squad B" by default). It never shows up as an opponent, in opponent filters or scouting.
+- Both squads pick from our roster; new players and placeholders added for either squad join our roster. A hitter can't be in both batting orders.
+- Games are tagged with `Game.gameType = 'scrimmage'`. Every at-bat and pitch counts in the players' stats and in our team totals (both squads). The stats filter bar has a game type dropdown: Games + scrimmages (default), Games only, Scrimmages only.
+- **Assumption:** scrimmages never count toward the W-L record or streak, and "Use last game's order" only looks at the same kind of game.
+
+## Bullpens
+
+- The add form's slider has a third option, **Bullpen**: pick one of our pitchers (players listed as P first), date, season, notes. **Start bullpen** opens `/bullpen/[id]`.
+- The bullpen chart has one row per pitch type with **Ball** and **Strike** buttons (one tap per pitch), live totals and strike % by type, the last 12 pitches, Undo last, Finish and Reopen. Stored in the `bullpens` and `bullpenPitches` tables (synced like every other table).
+- The **bullpen report** is its own report, separate from game and scrimmage stats, since a bullpen has no hitter, count or situation: `/stats/bullpen` for the staff, `/stats/bullpen/[playerId]` for one pitcher. Season filter; pitch mix and strike % by type; strike % per session over time (all pitches or one type); a session table with mix and strike % per type. Reached from the Stats tab (Reports: Bullpen report) and the pitcher's page.
+- Bullpens show on the Games tab under "Bullpens" and on the pitcher's page.
